@@ -27,6 +27,18 @@ const MARGIN = 16;
 const materialFor = (s) => (IS_WIN11 && s.blur ? 'acrylic' : 'clear');
 let material;
 
+// The saved look (⋯ → Transparency) is for the desktop. Over your apps (tray,
+// shortcut) the widget is blurred, like the "Low" preset, so it stays readable
+// over busy windows. Picking a transparency while it's over apps shows it until
+// the widget goes back to the desktop.
+const FRONT_LOOK = { blur: true, opacity: 60 };
+let frontLook = null; // a transparency picked while over apps
+const look = () => {
+  const s = store.get();
+  if (s.place !== 'front') return { blur: s.blur, opacity: s.opacity };
+  return frontLook || (IS_WIN11 ? FRONT_LOOK : { blur: false, opacity: Math.max(s.opacity, 75) });
+};
+
 // Transparency presets in the ⋯ menu.
 const PRESETS = [
   { label: 'Low', blur: true, opacity: 60 },
@@ -47,10 +59,11 @@ app.on('second-instance', () => showWidget());
 
 // inFront: show it above other windows (when the user just acted on it);
 // otherwise show it quietly (at start-up).
-function createWidget(inFront = false) {
+// onShown: called once it's on screen (to drop the window it replaces).
+function createWidget(inFront = false, onShown) {
   const s = store.get();
   const b = s.bounds || cornerBounds('top-right', { width: 340, height: 430 });
-  material = materialFor(s);
+  material = materialFor(look());
   const win = widget = new BrowserWindow({
     ...b,
     minWidth: 280, minHeight: 300,
@@ -75,6 +88,7 @@ function createWidget(inFront = false) {
   win.once('ready-to-show', () => {
     if (inFront) { win.show(); win.focus(); } else win.showInactive();
     applyPlace();
+    onShown?.();
   });
 
   // "Show desktop" (Win+D / three-finger swipe down) minimises every window.
@@ -108,7 +122,7 @@ function createWidget(inFront = false) {
 //  'front'   - above every app, even when you click them (opened from the tray)
 // See-through mode (no blur, under 50 %): the page picks dark or white text
 // from how bright the backdrop is (see backdrop.js).
-const seeThrough = () => materialFor(store.get()) === 'clear' && store.get().opacity < 50;
+const seeThrough = () => materialFor(look()) === 'clear' && look().opacity < 50;
 let lastBackdrop = null, measuring = false, backdropT;
 async function checkBackdrop() {
   if (measuring || !seeThrough() || !widget || widget.isDestroyed() || !widget.isVisible()) return;
@@ -132,29 +146,44 @@ function applyPlace() {
   }
 }
 
-// ⤓ button: put the widget on the desktop.
+// Draw the current look(). Blur switched on/off needs a new window: it opens
+// in the same place and the old one goes once the new one is showing (so the
+// widget doesn't blink). Returns true if the window was replaced.
+function applyLook(inFront, then) {
+  backdropSoon();
+  if (!widget || widget.isDestroyed()) return false;
+  if (materialFor(look()) === material) { pushSettings(); return false; }
+  const old = widget;
+  const shown = old.isVisible();
+  createWidget(inFront, () => { old.destroy(); if (!shown && !inFront) widget.hide(); });
+  if (then) widget.webContents.once('did-finish-load', then);
+  return true;
+}
+
+// ⤓ button / shortcut: put the widget on the desktop, in the desktop look.
 function toDesktop() {
   store.set({ place: 'desktop' });
-  applyPlace();
+  frontLook = null;
+  if (!applyLook(false)) applyPlace();
 }
 
-// Save a new look; recreate the window only if blur was switched on/off.
-function setLook(look) {
-  const blur = !!look.blur;
-  const opacity = Math.max(0, Math.min(100, Math.round(Number(look.opacity) || 0)));
+// Transparency picked (menu or Custom panel): it's the desktop look. Over apps
+// it also shows now, until the widget goes back to the desktop.
+function setLook(l) {
+  const blur = !!l.blur;
+  const opacity = Math.max(0, Math.min(100, Math.round(Number(l.opacity) || 0)));
   store.set({ blur, opacity });
-  backdropSoon();
-  if (materialFor(store.get()) === material) return pushSettings();
-  const old = widget;
-  createWidget(true);
-  if (look.reopen) widget.webContents.once('did-finish-load', () => send('open-look'));
-  old.destroy();
+  if (store.get().place === 'front') frontLook = { blur, opacity };
+  applyLook(true, l.reopen ? () => send('open-look') : null);
 }
 
-// Tray icon / second launch: bring the widget in front of every app.
+// Tray icon / second launch / shortcut: bring the widget in front of every
+// app, blurred.
 function showWidget() {
+  if (store.get().place !== 'front') frontLook = null;
   store.set({ place: 'front' });
   if (!widget || widget.isDestroyed()) return createWidget(true);
+  if (applyLook(true)) return; // blur switched: the new window shows itself in front
   if (widget.isMinimized()) widget.restore();
   widget.show();
   applyPlace();
@@ -208,7 +237,8 @@ function send(channel, payload) {
 // Settings the renderer needs to draw itself.
 const viewSettings = () => {
   const s = store.get();
-  return { view: s.view, filter: s.filter, hotkey: s.hotkey, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, calendars: store.calendars(), accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
+  const l = look();
+  return { view: s.view, filter: s.filter, hotkey: s.hotkey, opacity: l.opacity, blur: l.blur, canBlur: IS_WIN11, material, calendars: store.calendars(), accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
 };
 
 // ---------- Data (in memory only) ----------
@@ -329,8 +359,9 @@ function buildMenu(connected = googleConnected) {
   const s = store.get();
   return Menu.buildFromTemplate([
     { label: 'Transparency', submenu: [
+      { label: 'On the desktop (over apps it blurs)', enabled: false },
       ...PRESETS.map((p) => ({
-        label: p.label, type: 'radio', checked: s.blur === p.blur && s.opacity === p.opacity,
+        label: p.label, type: 'radio', checked: look().blur === p.blur && look().opacity === p.opacity,
         click: () => setLook(p),
       })),
       { type: 'separator' },

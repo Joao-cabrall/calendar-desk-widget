@@ -127,7 +127,7 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 .error button { font-weight: 600; color: var(--red); -webkit-app-region: no-drag; }
 
 /* Month grid: grows with the widget; each cell shows the day's events as
-   chips with names when there's room, thin coloured bars when there isn't. */
+   chips with their names. Rows keep room for at least one chip. */
 .month { flex: 1 1 0; min-height: min-content; display: flex; flex-direction: column; margin-bottom: 4px; }
 .mhead .icon { width: 24px; height: 24px; line-height: 24px; }
 .mhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
@@ -135,7 +135,7 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 .mtitle:hover { background: var(--seg-bg); }
 .grid {
   flex: 1; min-height: 0; display: grid; gap: 1px;
-  grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(22px, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(33px, 1fr));
   text-align: center;
 }
 .wd { font-size: 10.5px; font-weight: 600; color: var(--muted); padding-bottom: 1px; }
@@ -146,14 +146,12 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 .cell.today .num { background: var(--red); color: #fff; font-weight: 700; }   /* like iOS */
 .cell.picked:not(.today) .num { background: var(--text); color: rgb(var(--tint)); font-weight: 700; }
 .evs { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; gap: 1px; padding: 1px 2px 0; overflow: hidden; }
-.evs.bars { flex-direction: row; justify-content: center; gap: 2px; padding: 2px 3px 0; }
-.evs .chip { flex: none; display: block; border-radius: 3px; background: var(--bg); }
-.evs.text .chip {
+.evs .chip {
+  flex: none; display: block; border-radius: 3px; background: var(--bg);
   height: 13px; line-height: 13px; padding: 0 3px; border-left: 2px solid var(--bar);
   font-size: 9.5px; font-weight: 600; color: var(--ink); text-align: left;
   white-space: nowrap; overflow: hidden; text-overflow: clip;
 }
-.evs.bars .chip { flex: 0 1 8px; height: 3px; background: var(--bar); }
 .more { position: absolute; top: 2px; right: 4px; font-size: 9.5px; font-weight: 600; line-height: 13px; color: var(--muted); }
 
 /* List */
@@ -210,6 +208,7 @@ body.on-dark .ev { --bg: color-mix(in srgb, var(--bar) 24%, transparent); --ink:
 .when.end, .when:only-child { font-weight: 400; color: var(--muted); }
 
 .empty { flex: 1; text-align: center; color: var(--muted); padding-top: 30px; }
+.empty.under { flex: none; padding: 0 0 4px; font-size: 12px; }
 .foot { font-size: 11px; color: var(--muted); text-align: center; padding-top: 6px; }
 
 /* Custom transparency panel */

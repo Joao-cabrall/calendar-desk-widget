@@ -141,28 +141,26 @@ function renderMonth() {
   $('empty').hidden = !d || evs.length > 0 || !data.updated;
 }
 
-// Event chips inside the month cells, as many as fit. Room for text (a big
-// widget): pastel chips with the event names, and "+n" by the day number for
-// the ones that don't fit. Small widget: a short coloured dash per event.
-// Runs again whenever the widget is resized.
+// Event chips with the event names inside the month cells, as many as fit
+// (always at least one: rows never get shorter than a day number plus a chip),
+// and "+n" by the day number for the ones that don't fit. Runs again whenever
+// the widget is resized.
 const CHIP = 14; // chip line height, px
 function fillCells() {
   const cells = [...document.querySelectorAll('.cell')];
   if (!cells.length || $('month').hidden) return;
   const c0 = cells[0];
   const room = c0.clientHeight - c0.querySelector('.num').offsetHeight - 2;
-  const text = room >= CHIP - 1 && c0.clientWidth >= 38;
-  const fit = text ? Math.floor((room + 1) / CHIP) : 4;
+  const fit = Math.max(1, Math.floor((room + 1) / CHIP));
   for (const c of cells) {
     const evs = c.evs, box = c.querySelector('.evs');
-    box.className = `evs ${text ? 'text' : 'bars'}`;
     box.replaceChildren(...evs.slice(0, fit).map((e) => {
-      const chip = el('span', `chip ev ${e.source}`, text ? label(e) : null);
+      const chip = el('span', `chip ev ${e.source}`, label(e));
       chip.title = label(e);
       return chip;
     }));
     c.querySelector('.more')?.remove();
-    if (text && evs.length > fit) c.append(el('span', 'more', `+${evs.length - fit}`));
+    if (evs.length > fit) c.append(el('span', 'more', `+${evs.length - fit}`));
   }
 }
 new ResizeObserver(() => requestAnimationFrame(fillCells)).observe($('grid'));
@@ -194,6 +192,7 @@ function render() {
   document.querySelectorAll('.ctx button').forEach((b) => b.classList.toggle('on', b.dataset.f === shownFilter()));
   $('month').hidden = tab !== 'month';
   $('list').classList.toggle('under', tab === 'month');
+  $('empty').classList.toggle('under', tab === 'month'); // a short line, so the grid keeps its room
   renderErrors();
   if (tab === 'agenda') renderAgenda(); else renderMonth();
 }
