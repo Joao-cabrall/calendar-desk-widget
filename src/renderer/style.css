@@ -1,30 +1,59 @@
 /* iOS/macOS-style widget (same look as Notion Desk Widget). Colours follow
    the Windows light/dark setting. */
+/* iOS/macOS-style widget (same look as Notion Desk Widget). Colours follow
+   the Windows light/dark setting, or, when see-through, what's behind it. */
 :root {
   --accent: #0a84ff;
-  --red: #ff3b30;
-  --work: #0a84ff;         /* dot colours per calendar */
-  --personal: #34c759;
-  --birthday: #ff9f0a;
   --text: #1c1c1e;
   --muted: rgba(60, 60, 67, .6);
   --line: rgba(60, 60, 67, .14);
   --seg-bg: rgba(118, 118, 128, .14);
   --seg-on: rgba(255, 255, 255, .95);
+  --red: #ff3b30;
+  /* Calendar colours, pastel like Apple Calendar: bar, card fill, text */
+  --work: #5b9cf5; --work-bg: #e2edfd; --work-ink: #1f4f99;
+  --personal: #4cc77a; --personal-bg: #ddf4e5; --personal-ink: #1e6a3b;
+  --birthday: #f4a259; --birthday-bg: #fdecdb; --birthday-ink: #8a4a10;
   --tint: 255, 255, 255;   /* card colour, RGB */
   --alpha: .45;            /* set from the Transparency setting */
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --red: #ff453a;
-    --personal: #30d158;
     --text: #f2f2f7;
     --muted: rgba(235, 235, 245, .6);
     --line: rgba(84, 84, 88, .5);
     --seg-bg: rgba(118, 118, 128, .24);
     --seg-on: rgba(99, 99, 102, .9);
+    --red: #ff453a;
+    --work: #6ea9ff; --work-bg: rgba(110, 169, 255, .24); --work-ink: #c4dcff;
+    --personal: #62d68f; --personal-bg: rgba(98, 214, 143, .22); --personal-ink: #bdeecf;
+    --birthday: #ffb36b; --birthday-bg: rgba(255, 179, 107, .22); --birthday-ink: #ffdcb8;
     --tint: 28, 28, 30;
   }
+}
+/* See-through: text colours follow the backdrop main measured (backdrop.js). */
+body.on-light {
+  --text: #1c1c1e;
+  --muted: rgba(60, 60, 67, .6);
+  --line: rgba(60, 60, 67, .14);
+  --seg-bg: rgba(118, 118, 128, .14);
+  --seg-on: rgba(255, 255, 255, .95);
+  --red: #ff3b30;
+  /* Calendar colours, pastel like Apple Calendar: bar, card fill, text */
+  --work: #5b9cf5; --work-bg: #e2edfd; --work-ink: #1f4f99;
+  --personal: #4cc77a; --personal-bg: #ddf4e5; --personal-ink: #1e6a3b;
+  --birthday: #f4a259; --birthday-bg: #fdecdb; --birthday-ink: #8a4a10;
+}
+body.on-dark {
+  --text: #f2f2f7;
+  --muted: rgba(235, 235, 245, .6);
+  --line: rgba(84, 84, 88, .5);
+  --seg-bg: rgba(118, 118, 128, .24);
+  --seg-on: rgba(99, 99, 102, .9);
+  --red: #ff453a;
+  --work: #6ea9ff; --work-bg: rgba(110, 169, 255, .24); --work-ink: #c4dcff;
+  --personal: #62d68f; --personal-bg: rgba(98, 214, 143, .22); --personal-ink: #bdeecf;
+  --birthday: #ffb36b; --birthday-bg: rgba(255, 179, 107, .22); --birthday-ink: #ffdcb8;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -56,14 +85,17 @@ button:focus:not(:focus-visible) { outline: none; } /* no ring after a mouse cli
 body.acrylic .card { border-radius: 8px; }
 /* See-through without blur: a soft glow behind the letters keeps them
    readable on any background (like iOS text on wallpaper). */
-body.outline { --halo: rgba(var(--tint), .75); }
-body.outline .card {
-  text-shadow: 0 0 2px var(--halo), 0 1px 3px var(--halo), 0 0 6px rgba(var(--tint), .45);
-}
+/* No blur: the border fades out with the opacity (gone at 0 %). */
+body.clear .card { border-color: color-mix(in srgb, var(--line) calc(var(--alpha) * 100%), transparent); }
+/* See-through (no blur, under 50 %): dark or white text picked from the
+   backdrop, crisp, with only a faint shadow on the side away from the text
+   colour. Greys are darker so small text stays readable. */
+body.outline { --muted: color-mix(in srgb, var(--text) 78%, transparent); --seg-bg: color-mix(in srgb, var(--text) 13%, transparent); }
+body.outline .card { text-shadow: 0 0 2px rgba(255, 255, 255, .45); }
+body.outline.on-dark .card { text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: dark) { body.outline:not(.on-light) .card { text-shadow: 0 1px 2px rgba(0, 0, 0, .5); } }
 body.outline button { text-shadow: inherit; } /* Chromium turns it off on buttons */
-body.outline .seg, body.outline .icon:hover {
-  box-shadow: 0 0 0 1px rgba(var(--tint), .5), 0 0 4px rgba(var(--tint), .6);
-}
+body.outline .ev, body.outline .ev *, body.outline .error, body.outline .error * { text-shadow: none; }
 
 /* Header: drag handle */
 .head { display: flex; align-items: center; gap: 4px; -webkit-app-region: drag; padding: 0 2px 10px; }
@@ -106,26 +138,39 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 .error span { flex: 1; }
 .error button { font-weight: 600; color: var(--red); -webkit-app-region: no-drag; }
 
-/* Month grid */
-.month { flex: none; margin-bottom: 4px; }
+/* Month grid: grows with the widget; each cell shows the day's events as
+   chips with names when there's room, thin coloured bars when there isn't. */
+.month { flex: 1 1 0; min-height: min-content; display: flex; flex-direction: column; margin-bottom: 4px; }
 .mhead .icon { width: 24px; height: 24px; line-height: 24px; }
 .mhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
 .mtitle { font-weight: 700; font-size: 14px; padding: 1px 8px; border-radius: 6px; }
 .mtitle:hover { background: var(--seg-bg); }
-.grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1px; text-align: center; }
+.grid {
+  flex: 1; min-height: 0; display: grid; gap: 1px;
+  grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(22px, 1fr));
+  text-align: center;
+}
 .wd { font-size: 10.5px; font-weight: 600; color: var(--muted); padding-bottom: 1px; }
-.cell { display: flex; flex-direction: column; align-items: center; padding: 0; border-radius: 8px; }
+.cell { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 0; overflow: hidden; border-radius: 6px; }
 .cell:hover { background: var(--seg-bg); }
 .cell.out { color: var(--muted); opacity: .55; }
-.num { width: 20px; height: 20px; line-height: 20px; border-radius: 50%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.num { flex: none; width: 18px; height: 17px; line-height: 17px; border-radius: 9px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .cell.today .num { background: var(--red); color: #fff; font-weight: 700; }   /* like iOS */
 .cell.picked:not(.today) .num { background: var(--text); color: rgb(var(--tint)); font-weight: 700; }
-.dots { display: flex; gap: 2px; height: 5px; }
-.dots .dot { width: 4px; height: 4px; }
+.evs { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; gap: 1px; padding: 1px 2px 0; overflow: hidden; }
+.evs.bars { flex-direction: row; justify-content: center; gap: 2px; padding: 2px 3px 0; }
+.evs .chip { flex: none; display: block; border-radius: 3px; background: var(--bg); }
+.evs.text .chip {
+  height: 13px; line-height: 13px; padding: 0 3px; border-left: 2px solid var(--bar);
+  font-size: 9.5px; font-weight: 600; color: var(--ink); text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: clip;
+}
+.evs.bars .chip { flex: 0 1 8px; height: 3px; background: var(--bar); }
+.more { position: absolute; top: 2px; right: 4px; font-size: 9.5px; font-weight: 600; line-height: 13px; color: var(--muted); }
 
 /* List */
 .list { list-style: none; flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
-.list.under { flex: 1 0 64px; border-top: 1px solid var(--line); padding-top: 2px; }
+.list.under { flex: 0 1 auto; min-height: 48px; max-height: 28%; border-top: 1px solid var(--line); padding-top: 2px; }
 .list::-webkit-scrollbar { width: 6px; }
 .list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
 .day {
@@ -134,11 +179,26 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 }
 .day:first-child { padding-top: 4px; }
 .day.today { color: var(--red); }
-.row {
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px 2px; border-bottom: 1px solid var(--line);
+.row { display: flex; align-items: center; gap: 10px; }
+
+/* Event colours: bar, fill and text of its calendar */
+.ev.work { --bar: var(--work); --bg: var(--work-bg); --ink: var(--work-ink); }
+.ev.personal { --bar: var(--personal); --bg: var(--personal-bg); --ink: var(--personal-ink); }
+.ev.birthday { --bar: var(--birthday); --bg: var(--birthday-bg); --ink: var(--birthday-ink); }
+.row.ev {
+  position: relative; margin: 3px 0; padding: 6px 9px 6px 12px;
+  border-radius: 9px; background: var(--bg); color: var(--ink);
 }
-.row:last-child, .row:has(+ .day) { border-bottom: 0; }
+.row.ev::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--bar); }
+.row.ev .name { font-weight: 600; }
+.row.ev .kind, .row.ev .when.end, .row.ev .when:only-child { color: var(--ink); opacity: .72; }
+/* Under the month grid: one line per event, so the grid keeps its room. */
+.list.under .row.ev { padding: 4px 9px 4px 12px; margin: 2px 0; }
+.list.under .row.ev::before { top: 4px; bottom: 4px; }
+.list.under .kind { display: none; }
+.list.under .right { display: flex; gap: 3px; }
+.list.under .when.end::before { content: "– "; }
+.list.under .day { padding-top: 4px; }
 
 .mid { flex: 1; min-width: 0; }
 .name {

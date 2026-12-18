@@ -1,7 +1,7 @@
 {
   "name": "calendar-desk-widget",
   "productName": "Calendar Desk Widget",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Desktop widget with your Outlook work calendar, Google calendar and contacts' birthdays",
   "main": "src/main.js",
   "private": true,

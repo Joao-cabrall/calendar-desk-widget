@@ -55,18 +55,21 @@ const el = (tag, cls, text) => {
   return e;
 };
 
+const label = (e) => (e.source === 'birthday' ? `🎂 ${e.title}${e.age != null ? ` (${e.age})` : ''}` : e.title);
+
+const open = async (e) => {
+  const res = await window.api.openEvent(e.key);
+  if (!res.ok && res.message) toast(res.message);
+};
+
+// One event: a pastel card in its calendar's colour (like Apple Calendar).
 function eventRow(e, d) {
-  const li = el('li', 'row');
-  li.append(el('i', `dot ${e.source}`));
+  const li = el('li', `row ev ${e.source}`);
   const mid = el('div', 'mid');
   const name = el('button', 'name');
-  if (e.source === 'birthday') name.append(`🎂 ${e.title}${e.age != null ? ` (${e.age})` : ''}`);
-  else name.append(e.title);
+  name.append(label(e));
   name.title = [e.title, e.location].filter(Boolean).join('\n');
-  name.onclick = async () => {
-    const res = await window.api.openEvent(e.key);
-    if (!res.ok && res.message) toast(res.message);
-  };
+  name.onclick = () => open(e);
   mid.append(name);
   if (e.location) mid.append(el('div', 'kind', e.location));
   li.append(mid);
@@ -114,15 +117,13 @@ function renderMonth() {
     if (d.getMonth() !== month.m) c.classList.add('out');
     if (sameDay(d, today)) c.classList.add('today');
     if (picked && sameDay(d, picked)) c.classList.add('picked');
-    c.append(el('span', 'num', d.getDate()));
-    // Up to three dots, one per calendar that has something that day.
-    const dots = el('span', 'dots');
-    for (const src of ['work', 'personal', 'birthday']) if (evs.some((e) => e.source === src)) dots.append(el('i', `dot ${src}`));
-    c.append(dots);
+    c.append(el('span', 'num', d.getDate()), el('span', 'evs'));
+    c.evs = evs; // filled by fillCells once the cell size is known
     c.onclick = () => { picked = d; render(); };
     cells.push(c);
   }
   $('grid').replaceChildren(...cells);
+  fillCells();
   // Events of the clicked day (today if none clicked and it's this month).
   const d = picked || (today.getMonth() === month.m && today.getFullYear() === month.y ? today : null);
   const evs = d ? eventsOn(d) : [];
@@ -130,6 +131,32 @@ function renderMonth() {
   $('empty').textContent = 'No events';
   $('empty').hidden = !d || evs.length > 0 || !data.updated;
 }
+
+// Event chips inside the month cells, as many as fit. Room for text (a big
+// widget): pastel chips with the event names, and "+n" by the day number for
+// the ones that don't fit. Small widget: a short coloured dash per event.
+// Runs again whenever the widget is resized.
+const CHIP = 14; // chip line height, px
+function fillCells() {
+  const cells = [...document.querySelectorAll('.cell')];
+  if (!cells.length || $('month').hidden) return;
+  const c0 = cells[0];
+  const room = c0.clientHeight - c0.querySelector('.num').offsetHeight - 2;
+  const text = room >= CHIP - 1 && c0.clientWidth >= 38;
+  const fit = text ? Math.floor((room + 1) / CHIP) : 4;
+  for (const c of cells) {
+    const evs = c.evs, box = c.querySelector('.evs');
+    box.className = `evs ${text ? 'text' : 'bars'}`;
+    box.replaceChildren(...evs.slice(0, fit).map((e) => {
+      const chip = el('span', `chip ev ${e.source}`, text ? label(e) : null);
+      chip.title = label(e);
+      return chip;
+    }));
+    c.querySelector('.more')?.remove();
+    if (text && evs.length > fit) c.append(el('span', 'more', `+${evs.length - fit}`));
+  }
+}
+new ResizeObserver(() => requestAnimationFrame(fillCells)).observe($('grid'));
 
 function renderErrors() {
   const banners = [];
@@ -176,11 +203,16 @@ function applySettings(s) {
 
 // Card tint + text outline for an opacity (0-100). Without blur and with a
 // light tint, letters get an outline so they stay readable.
+// See-through (no blur, under 50 %): the text colour follows what's behind
+// the widget (dark text on a light backdrop, white text on a dark one), as
+// main measures it. Otherwise it follows the Windows light/dark setting.
+let backdrop = null; // 'light' | 'dark' | null (not measured)
 function applyOpacity(opacity) {
   const outline = view.material === 'clear' && opacity < 50;
-  document.body.className = `${view.material}${outline ? ' outline' : ''}`;
+  document.body.className = `${view.material}${outline ? ' outline' : ''}${outline && backdrop ? ` on-${backdrop}` : ''}`;
   document.documentElement.style.setProperty('--alpha', opacity / 100);
 }
+window.api.onBackdrop((b) => { backdrop = b; applyOpacity(view.opacity); });
 
 // ---------- Custom transparency panel ----------
 

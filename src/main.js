@@ -3,6 +3,7 @@
 const { app, BrowserWindow, globalShortcut, ipcMain, Menu, Tray, powerMonitor, screen, shell, systemPreferences } = require('electron');
 const os = require('os');
 const path = require('path');
+const backdrop = require('./backdrop');
 const google = require('./google');
 const outlook = require('./outlook');
 const store = require('./store');
@@ -61,7 +62,11 @@ function createWidget(inFront = false) {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // A new window (e.g. blur switched) gets the data already in memory.
-  win.webContents.once('did-finish-load', () => (lastSent ? sendData() : refresh()));
+  win.webContents.once('did-finish-load', () => {
+    if (lastSent) sendData(); else refresh();
+    if (lastBackdrop) send('backdrop', lastBackdrop);
+    backdropSoon();
+  });
   win.once('ready-to-show', () => {
     if (inFront) { win.show(); win.focus(); } else win.showInactive();
     applyPlace();
@@ -85,6 +90,8 @@ function createWidget(inFront = false) {
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set({ bounds: win.getBounds() }), 400); };
   win.on('moved', save);
   win.on('resized', save);
+  win.on('moved', backdropSoon);
+  win.on('resized', backdropSoon);
   // Alt+F4 only hides it; Quit is in
   // the ⋯ menu and the tray. The tray icon brings it back.
   win.on('close', (e) => { if (!quitting && widget === win) { e.preventDefault(); win.hide(); } });
@@ -94,7 +101,23 @@ function createWidget(inFront = false) {
 // Where the widget lives (saved between runs):
 //  'desktop' - on the wallpaper, behind every app (⤓ button)
 //  'front'   - above every app, even when you click them (opened from the tray)
+// See-through mode (no blur, under 50 %): the page picks dark or white text
+// from how bright the backdrop is (see backdrop.js).
+const seeThrough = () => materialFor(store.get()) === 'clear' && store.get().opacity < 50;
+let lastBackdrop = null, measuring = false, backdropT;
+async function checkBackdrop() {
+  if (measuring || !seeThrough() || !widget || widget.isDestroyed() || !widget.isVisible()) return;
+  measuring = true;
+  try {
+    const b = await backdrop.measure(widget, lastBackdrop);
+    if (b && b !== lastBackdrop) { lastBackdrop = b; send('backdrop', b); }
+  } catch (e) { console.warn('backdrop:', e.message); }
+  finally { measuring = false; }
+}
+function backdropSoon() { clearTimeout(backdropT); backdropT = setTimeout(checkBackdrop, 500); }
+
 function applyPlace() {
+  backdropSoon();
   if (!widget || widget.isDestroyed()) return;
   if (store.get().place === 'front') {
     widget.setAlwaysOnTop(true, 'floating');
@@ -115,6 +138,7 @@ function setLook(look) {
   const blur = !!look.blur;
   const opacity = Math.max(0, Math.min(100, Math.round(Number(look.opacity) || 0)));
   store.set({ blur, opacity });
+  backdropSoon();
   if (materialFor(store.get()) === material) return pushSettings();
   const old = widget;
   createWidget(true);
@@ -383,6 +407,7 @@ app.whenReady().then(async () => {
   const { hotkey } = store.get();
   if (!registerHotkey(hotkey)) console.warn(hotkey + ' is already used by another app');
   timer = setInterval(() => refresh(), REFRESH_MS);
+  setInterval(checkBackdrop, 10 * 1000); // apps behind it change too
   powerMonitor.on('resume', () => setTimeout(() => refresh(), 5000)); // give Wi-Fi a moment after wake
   systemPreferences.on?.('accent-color-changed', pushSettings);
 });

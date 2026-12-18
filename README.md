@@ -69,14 +69,14 @@ If the Work banner shows a message:
 
 - **Agenda · Month** switch the view. The widget remembers the last one.
   - **Agenda:** the next 14 days, grouped **Today**, **Tomorrow**, then weekday and date. Birthdays 🎂 and all-day events come first in each day. Times are 24-hour, dates are Portuguese (Portugal).
-  - **Month:** a month grid starting on Monday. **‹ ›** change the month; click the month name to go back to today. Today is in red, and dots show which calendars have events that day. Click a day to list its events under the grid.
+  - **Month:** a month grid starting on Monday. **‹ ›** change the month; click the month name to go back to today. Today is in red. Each day shows its events in its calendar's colour, and adapts to the widget's size: make the widget taller and wider and you get chips with the event names (with **+n** next to the day number for the ones that don't fit); small, you get a short coloured dash per event. Click a day to list its events under the grid.
 - **All · Work · Personal** filter the calendars. Birthdays show with **All** and **Personal**. The widget remembers your choice.
-- Dot colours: **blue** Work (Outlook), **green** Personal (Google), **orange** Birthdays.
+- Colours, pastel like Apple Calendar: **blue** Work (Outlook), **green** Personal (Google), **orange** Birthdays. Events show as tinted cards with a coloured bar.
 - Click an event to open it: work events open in Outlook (a recurring meeting opens that occurrence), Google events and birthdays open in the browser.
 - **↻** refreshes now. The widget also refreshes every 5 minutes and when the PC wakes up. The footer shows **Updated HH:MM**.
 - If a calendar can't be read, a red banner says why, with **Retry** for that calendar alone; the other calendars still show. Google rate limits are retried automatically with growing waits.
 - Drag the widget by its header. Resize it from its edges; position and size are remembered. It follows the Windows light/dark setting.
-- **⋯ → Transparency** has four presets: **Low** and **Medium** blur what's behind; **High** and **Transparent** don't blur, so you can see through them (without blur and below 50 %, letters get a soft glow so they stay readable). **Custom…** opens a slider (0–100 % opacity) and a **Blur background** switch.
+- **⋯ → Transparency** has four presets: **Low** and **Medium** blur what's behind; **High** and **Transparent** don't blur, so you can see through them. **Custom…** opens a slider (0–100 % opacity) and a **Blur background** switch. Without blur, the border fades out with the opacity, and below 50 % the text switches between dark and white to suit what's behind the widget (like macOS desktop widgets). To tell, the widget looks at a small, low-resolution capture of the screen area behind it every 10 seconds and when it moves; it keeps only one brightness number, and the capture is never saved or sent anywhere.
 - **⋯** also has: snap to a corner, keyboard shortcut, start with Windows, connect/change Google account, refresh, minimize and quit.
 
 ## Uninstall
