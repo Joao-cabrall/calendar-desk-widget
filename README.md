@@ -1,12 +1,13 @@
 # Calendar Desk Widget
 
-A small desktop widget for Windows 11 that shows your work calendar (classic Outlook), your personal Google Calendar and your contacts' birthdays together, like the iOS Calendar app. It's the twin of **Notion Desk Widget**: same look, same tray, shortcut and desktop behaviour.
+A small desktop widget for Windows 11 that shows your work calendar (classic Outlook), your personal Google Calendar, your contacts' birthdays and Portugal's public holidays together, like the iOS Calendar app. It's the twin of **Notion Desk Widget**: same look, same tray, shortcut and desktop behaviour.
 
 - **Work** comes from the classic Outlook desktop app already signed in on this PC. No Microsoft Graph, no app registration and no admin consent, so your organisation doesn't have to approve anything. Work events stay on this PC: they're kept in memory only, never written to disk or sent anywhere.
-- **Personal** comes from your Google Calendar (primary calendar), read-only.
+- **Personal** comes from your Google Calendar (primary calendar).
 - **Birthdays** 🎂 come from your Google Contacts, with the age when the birth year is known.
+- **Holidays** are Portugal's national public holidays, worked out by the widget itself (no account needed).
 
-Read-only: the widget never creates or changes events.
+You can add events with **+**: work events go into Outlook, personal ones into your Google Calendar. The widget never changes or deletes existing events.
 
 ## Install
 
@@ -28,22 +29,21 @@ Google needs an "OAuth client" that belongs to you. You create it in your own fr
    - App name: `Calendar Desk Widget`. User support email: your Gmail address. **Next**.
    - Audience: **External**. **Next**.
    - Contact email: your Gmail address. **Next**, tick the agreement, **Continue**, **Create**.
-4. **Add the read-only scopes.** In **Data Access**, click **Add or remove scopes**. Find and tick these two (type them in the filter box):
-   - `.../auth/calendar.events.readonly` (see the events of your calendars)
-   - `.../auth/contacts.readonly` (see your contacts, used only for birthdays)
-
-   Click **Update**, then **Save**.
-5. **Publish it, so you don't have to sign in again every week.** In **Audience**, click **Publish app** → **Confirm**. The status becomes **In production**.
+4. **Add the scopes.** In **Data Access**, click **Add or remove scopes**. Paste these three into **Manually add scopes**, click **Add to table**, check that exactly these three are ticked, then **Update** and **Save**:
+   - `https://www.googleapis.com/auth/calendar.events.readonly` (see the events of your calendars)
+   - `https://www.googleapis.com/auth/calendar.events.owned` (add events to your own calendars; the widget only adds)
+   - `https://www.googleapis.com/auth/contacts.readonly` (see your contacts, used only for birthdays)
+5. **Publish it, so you don't have to sign in again every week.** Google only allows this once the app has a homepage and a privacy policy link. In **Branding**, fill in **Application home page** and **Application privacy policy link** (public pages you control, for example on GitHub Pages; this project's are at <https://joao-cabrall.github.io/calendar-desk-widget-site/>), add their domain under **Authorized domains**, and **Save**. Then in **Audience**, click **Publish app** → **Confirm**. The status becomes **In production**.
    - Why: while an app is in **Testing**, Google makes its sign-ins expire after **7 days**. Once it's **In production**, the sign-in keeps working.
    - You don't need to send the app to Google for verification: it's only for you (unverified apps may have up to 100 users). The only difference is a warning screen when you sign in (step 7).
 6. **Create the client.** Go to **Clients** (or **APIs & Services → Credentials**) → **Create client** → Application type **Desktop app** → name `Calendar Desk Widget` → **Create**. Copy the **Client ID** and the **Client secret** shown. If you download the JSON file, keep it outside this repository; don't commit it.
 7. **Connect the widget.** In the widget click **⋯ → Connect Google account…** (or **Connect** on the banner). Paste the Client ID and Client secret and click **Sign in with Google**. Your browser opens:
    - Choose your Gmail account.
    - "Google hasn't verified this app": click **Advanced → Go to Calendar Desk Widget (unsafe)**. It's your own app, so this is expected.
-   - Allow both read-only permissions and click **Continue**.
+   - Allow the three permissions and click **Continue**.
    - The tab says "connected"; close it. Your events and birthdays appear in the widget.
 
-If you connected while the app was still in **Testing**, connect once more after publishing it (**⋯ → Change Google account…**), so the widget gets a sign-in that doesn't expire.
+If you connected while the app was still in **Testing**, connect once more after publishing it (**⋯ → Change Google account…**), so the widget gets a sign-in that doesn't expire. If you connected before version 1.2 (which added "create events"), connect once more too; until then, adding a personal event asks you to.
 
 The Client secret and Google's refresh token are stored encrypted for your Windows user only (Electron safeStorage / Windows DPAPI), in `%APPDATA%\Calendar Desk Widget\google.bin`. They are never saved as plain text and never leave the main process of the app. To disconnect completely, remove **Calendar Desk Widget** at <https://myaccount.google.com/permissions> and delete that file.
 
@@ -70,14 +70,21 @@ If the Work banner shows a message:
 - **Agenda · Month** switch the view. The widget remembers the last one.
   - **Agenda:** the next 14 days, grouped **Today**, **Tomorrow**, then weekday and date. Birthdays 🎂 and all-day events come first in each day. Times are 24-hour, dates are Portuguese (Portugal).
   - **Month:** a month grid starting on Monday. **‹ ›** change the month; click the month name to go back to today. Today is in red. Each day shows its events in its calendar's colour, and adapts to the widget's size: make the widget taller and wider and you get chips with the event names (with **+n** next to the day number for the ones that don't fit); small, you get a short coloured dash per event. Click a day to list its events under the grid.
-- **All · Work · Personal** filter the calendars. Birthdays show with **All** and **Personal**. The widget remembers your choice.
-- Colours, pastel like Apple Calendar: **blue** Work (Outlook), **green** Personal (Google), **orange** Birthdays. Events show as tinted cards with a coloured bar.
-- Click an event to open it: work events open in Outlook (a recurring meeting opens that occurrence), Google events and birthdays open in the browser.
+- **All · Work · Personal** filter the calendars. Birthdays show with **All** and **Personal**, holidays with all three. The widget remembers your choice. The pills hide when only work or only personal calendars are switched on.
+- **+** adds an event in a sheet like Apple Calendar's (also **⋯ → New event…**):
+  - **Title**, **Starts** / **Ends**, **All-day**, **Repeat** (every day, week, 2 weeks, month or year, with an optional **End repeat** date), **Location**.
+  - **Invitees:** email addresses separated by commas. When you click **Add**, the invitations are emailed from Outlook (work) or Google (personal).
+  - **Calendar** (**Work** or **Personal**), **Show as** (Busy or Free; all-day events start as Free), **Alert** (the calendar's default, none, or from "at time of event" to "1 week before"). Personal events can have a **second alert**; Outlook appointments have only one reminder.
+  - **Notes** and **URL** (the URL is added under the notes; neither Outlook nor Google has a separate URL field). There's no Travel Time: neither Outlook nor Google supports it.
+  - It starts on the day you picked in the month grid (else today), at the next full hour, one hour long; moving the start moves the end with it. **Add** saves it straight into Outlook or your Google Calendar, and it appears in the widget.
+- **⋯ → Calendars and colours…** opens a window with a tick box for each calendar (**Work**, **Personal**, **Birthdays**, **Holidays**) and its colour: nine pastel colours or any other with the rainbow circle. Changes apply straight away; a calendar that's switched off isn't read at all.
+- Default colours, pastel like Apple Calendar: **blue** Work, **green** Personal, **orange** Birthdays, **purple** Holidays. Events show as tinted cards with a coloured bar.
+- Click an event to open it: work events open in Outlook (a recurring meeting opens that occurrence), Google events and birthdays open in the browser. That's also where you edit or delete them.
 - **↻** refreshes now. The widget also refreshes every 5 minutes and when the PC wakes up. The footer shows **Updated HH:MM**.
 - If a calendar can't be read, a red banner says why, with **Retry** for that calendar alone; the other calendars still show. Google rate limits are retried automatically with growing waits.
 - Drag the widget by its header. Resize it from its edges; position and size are remembered. It follows the Windows light/dark setting.
 - **⋯ → Transparency** has four presets: **Low** and **Medium** blur what's behind; **High** and **Transparent** don't blur, so you can see through them. **Custom…** opens a slider (0–100 % opacity) and a **Blur background** switch. Without blur, the border fades out with the opacity, and below 50 % the text switches between dark and white to suit what's behind the widget (like macOS desktop widgets). To tell, the widget looks at a small, low-resolution capture of the screen area behind it every 10 seconds and when it moves; it keeps only one brightness number, and the capture is never saved or sent anywhere.
-- **⋯** also has: snap to a corner, keyboard shortcut, start with Windows, connect/change Google account, refresh, minimize and quit.
+- **⋯** also has: snap to a corner, new event, calendars and colours, keyboard shortcut, start with Windows, connect/change Google account, refresh, minimize and quit.
 
 ## Uninstall
 
@@ -98,10 +105,12 @@ npm run dist         # build the installer into dist\
 
 - `src/main.js`: window, tray, menus, shortcut, refresh, IPC. The window, tray, shortcut and desktop-layer code is the same as Notion Desk Widget's.
 - `src/win32.js`: puts the widget just above the desktop (Progman/WorkerW) through koffi, again on every foreground change and at 400 ms and 1.5 s. Native calls are never nested.
-- `src/outlook.js` + `src/outlook.ps1`: work calendar through Outlook COM.
+- `src/outlook.js` + `src/outlook.ps1`: work calendar through Outlook COM (read, open, add).
 - `src/google.js`: Google sign-in (loopback redirect + PKCE) and the Calendar / People API calls.
-- `src/store.js`: settings and the encrypted Google sign-in.
-- `src/renderer/`: the widget page and the Connect Google window. The page never sees tokens, Outlook IDs or links: it asks main to open an event by a key.
+- `src/holidays.js`: Portugal's public holidays (Easter-based ones computed).
+- `src/store.js`: settings (calendars on/off and colours too) and the encrypted Google sign-in.
+- `src/renderer/`: the widget page and the Connect Google, Calendars and colours, and New event windows. The pages never see tokens, Outlook IDs or links: the widget asks main to open an event by a key, and the New event window sends only the form.
+- `site/`: the public homepage and privacy policy Google asks for (published from the separate repo `calendar-desk-widget-site`).
 
 You can test the Outlook script on its own (prints JSON, saves nothing):
 

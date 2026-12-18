@@ -1,15 +1,17 @@
-// Google: sign-in (OAuth for desktop apps: loopback redirect + PKCE) and
-// read-only calls to Calendar (personal events) and People (birthdays).
-// Runs in the main process only; tokens never reach the page.
+// Google: sign-in (OAuth for desktop apps: loopback redirect + PKCE), reading
+// Calendar (personal events) and People (birthdays), and adding events you
+// make in the widget. Runs in the main process only; tokens never reach the page.
 const crypto = require('crypto');
 const http = require('http');
 const { shell } = require('electron');
 
-// Smallest read-only scopes for what the widget shows:
-//  calendar.events.readonly - events of your calendars (not settings or sharing)
+// Smallest scopes for what the widget does:
+//  calendar.events.readonly - see events of your calendars (not settings or sharing)
+//  calendar.events.owned    - add events to calendars you own (the widget only adds)
 //  contacts.readonly        - your contacts' birthdays (with the year, when known)
 const SCOPES = [
   'https://www.googleapis.com/auth/calendar.events.readonly',
+  'https://www.googleapis.com/auth/calendar.events.owned',
   'https://www.googleapis.com/auth/contacts.readonly',
 ];
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -94,14 +96,18 @@ async function accessToken(creds) {
   return access.token;
 }
 
-// GET with retries: backoff on rate limits (429, 403 rate*) and server errors.
-async function get(creds, url) {
+// Request with retries: backoff on rate limits (429, 403 rate*) and, for reads,
+// server errors. A POST isn't retried after a server error (it may have saved).
+async function call(creds, url, { method = 'GET', body } = {}) {
   for (let attempt = 0; ; attempt++) {
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${await accessToken(creds)}` } });
+    const r = await fetch(url, {
+      method, body: body && JSON.stringify(body),
+      headers: { Authorization: `Bearer ${await accessToken(creds)}`, ...(body && { 'Content-Type': 'application/json' }) },
+    });
     if (r.ok) return r.json();
     const j = await r.json().catch(() => ({}));
     const reason = j.error?.errors?.[0]?.reason || j.error?.status || '';
-    const retry = r.status === 429 || r.status >= 500 || (r.status === 403 && /rate|quota/i.test(reason));
+    const retry = r.status === 429 || (r.status >= 500 && method === 'GET') || (r.status === 403 && /rate|quota/i.test(reason));
     if (retry && attempt < 4) {
       const wait = Number(r.headers.get('retry-after')) * 1000 || 1000 * 2 ** attempt + Math.random() * 500;
       await new Promise((ok) => setTimeout(ok, wait));
@@ -111,9 +117,14 @@ async function get(creds, url) {
     if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED/i.test(reason + JSON.stringify(j))) {
       throw apiError('api', 'Turn on the Google Calendar API and People API in your Google Cloud project.');
     }
+    // Signed in before adding events was allowed: sign in again to allow it.
+    if (r.status === 403 && /insufficient/i.test(reason + (j.error?.message || ''))) {
+      throw apiError('scope', 'Google needs your OK to add events. Reconnect Google and allow "create events".');
+    }
     throw apiError(retry ? 'rate' : 'api', j.error?.message || `Google error ${r.status}`);
   }
 }
+const get = (creds, url) => call(creds, url);
 
 // ---------- Calendar ----------
 
@@ -148,6 +159,35 @@ async function getEvents(creds, from, to) {
     pageToken = j.nextPageToken;
   } while (pageToken);
   return out;
+}
+
+// Add an event to the primary calendar. ev: { title, location, notes, allDay,
+// start, end (local "yyyy-mm-ddThh:mm", all-day end exclusive), repeat
+// (daily|weekly|monthly|yearly|null), interval, until ("yyyy-mm-dd"|null),
+// invitees (emails), free, alert ('default'|'none'|minutes), alerts (minutes) }.
+function addEvent(creds, ev) {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const when = (s) => (ev.allDay ? { date: s.slice(0, 10) } : { dateTime: `${s.slice(0, 16)}:00`, timeZone });
+  let rrule;
+  if (ev.repeat) {
+    rrule = `RRULE:FREQ=${ev.repeat.toUpperCase()}${ev.interval > 1 ? `;INTERVAL=${ev.interval}` : ''}`;
+    // UNTIL: that day for all-day events; the end of that local day (in UTC) otherwise.
+    if (ev.until) rrule += `;UNTIL=${ev.allDay ? ev.until.replace(/-/g, '') : new Date(`${ev.until}T23:59:59`).toISOString().replace(/[-:]|\.\d+/g, '')}`;
+  }
+  const body = {
+    summary: ev.title,
+    location: ev.location || undefined,
+    description: ev.notes || undefined,
+    start: when(ev.start), end: when(ev.end),
+    recurrence: rrule ? [rrule] : undefined,
+    transparency: ev.free ? 'transparent' : 'opaque',
+    attendees: ev.invitees.length ? ev.invitees.map((email) => ({ email })) : undefined,
+    reminders: ev.alert === 'default' ? { useDefault: true }
+      : { useDefault: false, overrides: ev.alerts.slice(0, 2).map((minutes) => ({ method: 'popup', minutes })) },
+  };
+  // With invitees, Google emails them the invitation (as Apple Calendar does).
+  const q = ev.invitees.length ? '?sendUpdates=all' : '';
+  return call(creds, `https://www.googleapis.com/calendar/v3/calendars/primary/events${q}`, { method: 'POST', body });
 }
 
 // ---------- Birthdays ----------
@@ -200,4 +240,4 @@ function birthdaysBetween(list, from, to) {
 
 function forget() { access = null; bdCache = null; }
 
-module.exports = { signIn, getEvents, getBirthdays, birthdaysBetween, forget, SCOPES };
+module.exports = { signIn, getEvents, addEvent, getBirthdays, birthdaysBetween, forget, SCOPES };

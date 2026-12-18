@@ -17,6 +17,17 @@ const DEFAULTS = {
   place: 'desktop',          // desktop (on the wallpaper) | front (over apps)
   hotkey: 'Ctrl+Alt+C',      // shortcut: in front of apps <-> on the desktop
   bounds: null,              // { x, y, width, height }
+  lastCalendar: 'work',      // calendar picked last in the New Event window
+  calendars: {},             // per calendar: { on, color } (see CALENDARS)
+};
+
+// The calendars the widget shows, in order, with their default colours
+// (pastel, like Apple Calendar). Settings can switch each off or recolour it.
+const CALENDARS = {
+  work: { on: true, color: '#5b9cf5' },
+  personal: { on: true, color: '#4cc77a' },
+  birthday: { on: true, color: '#f4a259' },
+  holiday: { on: true, color: '#a77be0' },
 };
 
 let settings = null;
@@ -35,10 +46,18 @@ function set(patch) {
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
 }
 
+// Every calendar's { on, color }: saved values over the defaults.
+function calendars() {
+  const saved = load().calendars || {};
+  return Object.fromEntries(Object.entries(CALENDARS).map(([id, d]) => [id, { ...d, ...saved[id] }]));
+}
+const setCalendar = (id, value) => set({ calendars: { ...calendars(), [id]: value } });
+
 // Google: { clientId, clientSecret, refreshToken }, or null if not connected.
 async function getGoogle() {
+  if (!fs.existsSync(googleFile())) return null;
   try { return JSON.parse((await safeStorage.decryptStringAsync(fs.readFileSync(googleFile()))).result); }
-  catch { return null; }
+  catch (e) { console.warn('google.bin:', e.message); return null; }
 }
 
 async function setGoogle(value) {
@@ -47,4 +66,4 @@ async function setGoogle(value) {
   fs.writeFileSync(googleFile(), await safeStorage.encryptStringAsync(JSON.stringify(value)));
 }
 
-module.exports = { get: load, set, getGoogle, setGoogle };
+module.exports = { get: load, set, calendars, setCalendar, getGoogle, setGoogle };

@@ -14,6 +14,7 @@
         <h1 id="title">Agenda</h1>
         <p id="today"></p>
       </div>
+      <button id="add" class="icon add" title="New event" aria-label="New event">+</button>
       <button id="refresh" class="icon" title="Refresh" aria-label="Refresh">↻</button>
       <button id="desk" class="icon" title="Send to desktop (Ctrl+Alt+C brings it back)" aria-label="Send to desktop">⤓</button>
       <button id="more" class="icon" title="Settings" aria-label="Settings">⋯</button>
@@ -24,7 +25,8 @@
       <button data-view="month" role="tab">Month</button>
     </nav>
 
-    <!-- Which calendars: all, work (Outlook) or personal (Google + birthdays). -->
+    <!-- Which calendars: all, work (Outlook) or personal (Google + birthdays).
+         Hidden when only one of the two is switched on. -->
     <nav id="ctx" class="ctx">
       <button data-f="all">All</button>
       <button data-f="work"><i class="dot work"></i>Work</button>

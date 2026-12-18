@@ -20,9 +20,18 @@ contextBridge.exposeInMainWorld('api', {
   setHotkey: (accel) => ipcRenderer.invoke('set-hotkey', accel),
   openEvent: (key) => ipcRenderer.invoke('open-event', key),
   openSetup: () => ipcRenderer.send('open-setup'),
+  openSettings: () => ipcRenderer.send('open-settings'),
+  openNewEvent: (date) => ipcRenderer.send('open-new-event', date),
   // Connect window (towards main only).
   connectGoogle: (form) => ipcRenderer.invoke('connect-google', form),
   googleStatus: () => ipcRenderer.invoke('google-status'),
+  // Calendars and colours window.
+  calendars: () => ipcRenderer.invoke('calendars'),
+  setCalendar: (id, patch) => ipcRenderer.send('set-calendar', id, patch),
+  // New event window.
+  newEventInfo: () => ipcRenderer.invoke('new-event-info'),
+  addEvent: (form) => ipcRenderer.invoke('add-event', form),
+  onNewEventDate: on('new-event-date'),
   onData: on('data'),
   onLoading: on('loading'),
   onSettings: on('settings'),

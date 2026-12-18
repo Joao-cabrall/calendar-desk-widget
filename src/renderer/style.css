@@ -1,6 +1,4 @@
 /* iOS/macOS-style widget (same look as Notion Desk Widget). Colours follow
-   the Windows light/dark setting. */
-/* iOS/macOS-style widget (same look as Notion Desk Widget). Colours follow
    the Windows light/dark setting, or, when see-through, what's behind it. */
 :root {
   --accent: #0a84ff;
@@ -10,10 +8,8 @@
   --seg-bg: rgba(118, 118, 128, .14);
   --seg-on: rgba(255, 255, 255, .95);
   --red: #ff3b30;
-  /* Calendar colours, pastel like Apple Calendar: bar, card fill, text */
-  --work: #5b9cf5; --work-bg: #e2edfd; --work-ink: #1f4f99;
-  --personal: #4cc77a; --personal-bg: #ddf4e5; --personal-ink: #1e6a3b;
-  --birthday: #f4a259; --birthday-bg: #fdecdb; --birthday-ink: #8a4a10;
+  /* Calendar colours (set from Calendars and colours; these are the defaults) */
+  --work: #5b9cf5; --personal: #4cc77a; --birthday: #f4a259; --holiday: #a77be0;
   --tint: 255, 255, 255;   /* card colour, RGB */
   --alpha: .45;            /* set from the Transparency setting */
 }
@@ -25,9 +21,6 @@
     --seg-bg: rgba(118, 118, 128, .24);
     --seg-on: rgba(99, 99, 102, .9);
     --red: #ff453a;
-    --work: #6ea9ff; --work-bg: rgba(110, 169, 255, .24); --work-ink: #c4dcff;
-    --personal: #62d68f; --personal-bg: rgba(98, 214, 143, .22); --personal-ink: #bdeecf;
-    --birthday: #ffb36b; --birthday-bg: rgba(255, 179, 107, .22); --birthday-ink: #ffdcb8;
     --tint: 28, 28, 30;
   }
 }
@@ -39,10 +32,6 @@ body.on-light {
   --seg-bg: rgba(118, 118, 128, .14);
   --seg-on: rgba(255, 255, 255, .95);
   --red: #ff3b30;
-  /* Calendar colours, pastel like Apple Calendar: bar, card fill, text */
-  --work: #5b9cf5; --work-bg: #e2edfd; --work-ink: #1f4f99;
-  --personal: #4cc77a; --personal-bg: #ddf4e5; --personal-ink: #1e6a3b;
-  --birthday: #f4a259; --birthday-bg: #fdecdb; --birthday-ink: #8a4a10;
 }
 body.on-dark {
   --text: #f2f2f7;
@@ -51,9 +40,6 @@ body.on-dark {
   --seg-bg: rgba(118, 118, 128, .24);
   --seg-on: rgba(99, 99, 102, .9);
   --red: #ff453a;
-  --work: #6ea9ff; --work-bg: rgba(110, 169, 255, .24); --work-ink: #c4dcff;
-  --personal: #62d68f; --personal-bg: rgba(98, 214, 143, .22); --personal-ink: #bdeecf;
-  --birthday: #ffb36b; --birthday-bg: rgba(255, 179, 107, .22); --birthday-ink: #ffdcb8;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -128,6 +114,8 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 .dot.work { background: var(--work); }
 .dot.personal { background: var(--personal); }
 .dot.birthday { background: var(--birthday); }
+.dot.holiday { background: var(--holiday); }
+.icon.add { font-size: 21px; font-weight: 300; }
 
 /* Error banners (one per source) */
 .error {
@@ -181,10 +169,19 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 .day.today { color: var(--red); }
 .row { display: flex; align-items: center; gap: 10px; }
 
-/* Event colours: bar, fill and text of its calendar */
-.ev.work { --bar: var(--work); --bg: var(--work-bg); --ink: var(--work-ink); }
-.ev.personal { --bar: var(--personal); --bg: var(--personal-bg); --ink: var(--personal-ink); }
-.ev.birthday { --bar: var(--birthday); --bg: var(--birthday-bg); --ink: var(--birthday-ink); }
+/* Event colours: each calendar has one colour (the bar); the pastel card fill
+   and the text are mixed from it: light fill + deep text on a light background,
+   tinted glass + light text on a dark one. */
+.ev.work { --bar: var(--work); }
+.ev.personal { --bar: var(--personal); }
+.ev.birthday { --bar: var(--birthday); }
+.ev.holiday { --bar: var(--holiday); }
+.ev { --bg: color-mix(in srgb, var(--bar) 20%, white); --ink: color-mix(in srgb, var(--bar) 50%, black); }
+@media (prefers-color-scheme: dark) {
+  .ev { --bg: color-mix(in srgb, var(--bar) 24%, transparent); --ink: color-mix(in srgb, var(--bar) 40%, white); }
+}
+body.on-light .ev { --bg: color-mix(in srgb, var(--bar) 20%, white); --ink: color-mix(in srgb, var(--bar) 50%, black); }
+body.on-dark .ev { --bg: color-mix(in srgb, var(--bar) 24%, transparent); --ink: color-mix(in srgb, var(--bar) 40%, white); }
 .row.ev {
   position: relative; margin: 3px 0; padding: 6px 9px 6px 12px;
   border-radius: 9px; background: var(--bg); color: var(--ink);

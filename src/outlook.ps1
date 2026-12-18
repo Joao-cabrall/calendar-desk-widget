@@ -2,8 +2,11 @@
 # COM object model and prints JSON to stdout. Nothing is written to disk.
 #   list: -From 2026-12-01 -To 2027-01-15   -> {"ok":true,"events":[...]}
 #   open: -Open <EntryID> [-Start <ISO>]     -> shows the item in Outlook
+#   add:  -Add <base64 of UTF-8 JSON {title,location,notes,allDay,start,end,repeat,
+#         interval,until,invitees,free,alert}> -> saves a new appointment in the
+#         default calendar (with invitees: sends the meeting request), {"ok":true}
 # On failure prints {"ok":false,"code":"...","message":"..."}.
-param([string]$From, [string]$To, [string]$Open, [string]$Start)
+param([string]$From, [string]$To, [string]$Open, [string]$Start, [string]$Add)
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -34,6 +37,46 @@ try {
 
 try {
   $cal = $ns.GetDefaultFolder(9) # olFolderCalendar
+
+  if ($Add) {
+    # Base64 keeps quotes and accents intact on the command line.
+    $e = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Add)) | ConvertFrom-Json
+    $a = $ol.CreateItem(1) # olAppointmentItem, saved in the default calendar
+    $a.Subject = [string]$e.title
+    $a.Location = [string]$e.location
+    if ($e.notes) { $a.Body = [string]$e.notes }
+    $a.AllDayEvent = [bool]$e.allDay
+    $s = [datetime]::Parse($e.start)
+    $a.Start = $s # (setting Start moves End too, so End comes second)
+    $a.End = [datetime]::Parse($e.end)
+    $a.BusyStatus = $(if ($e.free) { 0 } else { 2 }) # olFree / olBusy
+    # One reminder: 'default' keeps Outlook's own setting.
+    if ($e.alert -eq 'none') { $a.ReminderSet = $false }
+    elseif ($e.alert -ne 'default') { $a.ReminderSet = $true; $a.ReminderMinutesBeforeStart = [int]$e.alert }
+
+    if ($e.repeat) {
+      $p = $a.GetRecurrencePattern()
+      switch ($e.repeat) {
+        'daily'   { $p.RecurrenceType = 0 }
+        'weekly'  { $p.RecurrenceType = 1; $p.DayOfWeekMask = [int][math]::Pow(2, [int]$s.DayOfWeek) }
+        'monthly' { $p.RecurrenceType = 2; $p.DayOfMonth = $s.Day }
+        'yearly'  { $p.RecurrenceType = 5; $p.MonthOfYear = $s.Month; $p.DayOfMonth = $s.Day }
+      }
+      if ($e.repeat -eq 'weekly' -and [int]$e.interval -gt 1) { $p.Interval = [int]$e.interval }
+      if ($e.until) { $p.PatternEndDate = [datetime]::Parse($e.until) } else { $p.NoEndDate = $true }
+    }
+
+    if ($e.invitees -and @($e.invitees).Count -gt 0) {
+      $a.MeetingStatus = 1 # olMeeting
+      foreach ($m in $e.invitees) { $r = $a.Recipients.Add([string]$m); $r.Type = 1 } # olRequired
+      [void]$a.Recipients.ResolveAll()
+      $a.Send() # saves it in the calendar and emails the invitations
+    } else {
+      $a.Save()
+    }
+    @{ ok = $true } | ConvertTo-Json -Compress
+    exit 0
+  }
 
   if ($Open) {
     $item = $ns.GetItemFromID($Open, $cal.StoreID)

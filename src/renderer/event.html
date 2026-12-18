@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>New event</title>
+  <link rel="stylesheet" href="form.css">
+</head>
+<body class="sheet">
+  <form id="f" autocomplete="off">
+    <!-- Top bar, like Apple Calendar's sheet: Cancel · New event · Add -->
+    <header class="bar">
+      <button type="button" id="cancel" class="btn plain">Cancel</button>
+      <strong>New event</strong>
+      <button type="submit" id="add" class="btn main">Add</button>
+    </header>
+    <p id="msg" class="msg"></p>
+    <p class="msg"><button type="button" id="connect" class="btn plain" hidden>Reconnect Google</button></p>
+
+    <div class="group">
+      <input id="title" type="text" placeholder="Title" maxlength="255" spellcheck="false" autofocus>
+    </div>
+    <div class="group">
+      <div class="line"><span>Starts</span><span class="when"><input id="sd" type="date" required><input id="st" type="time" required></span></div>
+      <div class="line"><span>Ends</span><span class="when"><input id="ed" type="date" required><input id="et" type="time" required></span></div>
+      <label class="line"><span>All-day</span><input id="allday" type="checkbox" class="switch"></label>
+      <label class="line"><span>Repeat</span>
+        <select id="repeat">
+          <option value="">Never</option>
+          <option value="daily">Every day</option>
+          <option value="weekly">Every week</option>
+          <option value="biweekly">Every 2 weeks</option>
+          <option value="monthly">Every month</option>
+          <option value="yearly">Every year</option>
+        </select>
+      </label>
+      <label class="line" id="until-row" hidden><span>End repeat</span>
+        <span class="when"><input id="until" type="date" title="Leave empty to repeat forever"></span>
+      </label>
+    </div>
+
+    <h1>Location</h1>
+    <div class="group">
+      <input id="location" type="text" placeholder="Location" maxlength="255" spellcheck="false">
+    </div>
+
+    <h1>Invitees</h1>
+    <div class="group">
+      <input id="invitees" type="text" placeholder="Email addresses, separated by commas" spellcheck="false">
+    </div>
+    <p id="invite-note" class="hint" hidden>Invitations are sent by email when you click Add.</p>
+
+    <h1>Options</h1>
+    <div class="group">
+      <div class="line"><span>Calendar</span><span id="cals" class="cals"></span></div>
+    </div>
+    <div class="group">
+      <label class="line"><span>Show as</span>
+        <select id="busy"><option value="busy">Busy</option><option value="free">Free</option></select>
+      </label>
+      <label class="line"><span>Alert</span><select id="alert1"></select></label>
+      <label class="line" id="alert2-row" hidden><span>Second alert</span><select id="alert2"></select></label>
+    </div>
+
+    <h1>Details</h1>
+    <div class="group">
+      <textarea id="notes" placeholder="Notes" maxlength="8000" spellcheck="false"></textarea>
+      <input id="url" type="text" placeholder="URL" maxlength="2000" spellcheck="false">
+    </div>
+  </form>
+  <script src="event.js"></script>
+</body>
+</html>

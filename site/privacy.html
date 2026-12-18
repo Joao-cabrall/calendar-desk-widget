@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy – Calendar Desk Widget</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Privacy policy</h1>
+  <p>Calendar Desk Widget is a personal desktop app that runs only on the user's own Windows PC.
+  It has no server, no accounts of its own, no analytics and no ads.</p>
+
+  <h2>Google user data</h2>
+  <ul>
+    <li><b>What it reads:</b> events from your Google Calendar (calendar.events.readonly) and the
+    names and birthdays of your Google contacts (contacts.readonly).</li>
+    <li><b>What it writes:</b> when you add an event in the widget, it creates that event in your own
+    Google Calendar (calendar.events.owned); if you add invitees, Google emails them the invitation.
+    It never changes or deletes existing events, and never
+    changes your contacts.</li>
+    <li><b>How it is used:</b> only to show your events and birthdays in the widget on your screen,
+    and to save the events you add.</li>
+    <li><b>Where it goes:</b> nowhere. Data travels only between Google and your PC. It is not sent
+    to the developer or to anyone else, not sold, and not used for ads or for training AI models.</li>
+    <li><b>What is stored:</b> events and contacts are kept in memory only, never written to disk.
+    The Google sign-in (refresh token) is stored on your PC, encrypted with Windows (Electron safeStorage).</li>
+  </ul>
+
+  <h2>Work calendar</h2>
+  <p>Work events are read from the Outlook app on the same PC, kept in memory only and never sent anywhere.
+  Work events you add in the widget are saved into Outlook, which syncs them like any event made there
+  (and, if you add invitees, sends them the meeting request).</p>
+
+  <h2>Removing access</h2>
+  <p>Remove the app's access at any time at
+  <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
+  To delete the stored sign-in from your PC, delete the file google.bin in
+  %APPDATA%\Calendar Desk Widget, or uninstall the widget and delete that folder.</p>
+
+  <p>Use of Google data follows the
+  <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+  including the Limited Use requirements.</p>
+
+  <p><a href="index.html">Home</a> · Last updated 18 December 2026 (adding events)</p>
+</main>
+</body>
+</html>

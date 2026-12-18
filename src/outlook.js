@@ -1,6 +1,7 @@
 // Work calendar: runs outlook.ps1 (classic Outlook's COM object model) in a
 // hidden PowerShell and reads its JSON from stdout. The events stay in memory:
-// nothing is written to disk or sent anywhere.
+// nothing is written to disk or sent anywhere. New events are saved into
+// Outlook itself, which syncs them like any event you make there.
 const { execFile } = require('child_process');
 const path = require('path');
 
@@ -39,4 +40,8 @@ async function getEvents(from, to) {
 // Show an item in Outlook. start picks the occurrence of a recurring event.
 const openItem = (id, start) => run(['-Open', id, ...(start ? ['-Start', start] : [])]);
 
-module.exports = { getEvents, openItem };
+// Save a new appointment: { title, location, allDay, start, end } (local
+// "yyyy-mm-ddThh:mm"; all-day end exclusive). Outlook syncs it as usual.
+const addEvent = (ev) => run(['-Add', Buffer.from(JSON.stringify(ev), 'utf8').toString('base64')]);
+
+module.exports = { getEvents, openItem, addEvent };

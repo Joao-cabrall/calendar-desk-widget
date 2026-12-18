@@ -1,10 +1,12 @@
-// Main process: windows, tray, menu, settings and all calendar reads.
+// Main process: windows, tray, menu, settings, all calendar reads and the
+// events you add.
 // Window / tray / shortcut / desktop-layer code is the same as Notion Desk Widget.
 const { app, BrowserWindow, globalShortcut, ipcMain, Menu, Tray, powerMonitor, screen, shell, systemPreferences } = require('electron');
 const os = require('os');
 const path = require('path');
 const backdrop = require('./backdrop');
 const google = require('./google');
+const holidays = require('./holidays');
 const outlook = require('./outlook');
 const store = require('./store');
 const win32 = require('./win32');
@@ -33,7 +35,10 @@ const PRESETS = [
   { label: 'Transparent', blur: false, opacity: 10 },
 ];
 
-let widget = null, setup = null, tray = null, timer = null, quitting = false;
+let widget = null, setup = null, settingsWin = null, newEvent = null, tray = null, timer = null, quitting = false;
+
+// Date and time fields in pt-PT (dd/mm/aaaa, 24 h), whatever the Windows language.
+app.commandLine.appendSwitch('lang', 'pt-PT');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => showWidget());
@@ -203,7 +208,7 @@ function send(channel, payload) {
 // Settings the renderer needs to draw itself.
 const viewSettings = () => {
   const s = store.get();
-  return { view: s.view, filter: s.filter, hotkey: s.hotkey, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
+  return { view: s.view, filter: s.filter, hotkey: s.hotkey, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, calendars: store.calendars(), accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
 };
 
 // ---------- Data (in memory only) ----------
@@ -221,14 +226,17 @@ function range() {
   return { from: gridStart < today ? gridStart : today, to: gridEnd > agendaEnd ? gridEnd : agendaEnd };
 }
 
-// Last result per source: { events, error, code }. Events keep their Outlook
+// Last result per calendar: { events, error, code }. Events keep their Outlook
 // EntryID / Google link here; the page only gets a key to ask main to open one.
-const results = { work: null, personal: null, birthdays: null };
+// A calendar switched off in Settings isn't read at all (its result is null).
+const results = { work: null, personal: null, birthday: null, holiday: null };
 const opened = new Map(); // key -> event
 let lastSent = null;
+const enabled = () => Object.keys(results).filter((id) => store.calendars()[id].on);
 
 async function load(source, from, to) {
   if (source === 'work') return outlook.getEvents(from, to);
+  if (source === 'holiday') return holidays.between(from, to);
   const creds = await store.getGoogle();
   if (!creds) { const e = new Error('Connect your Google account to see personal events and birthdays.'); e.code = 'setup'; throw e; }
   if (source === 'personal') return google.getEvents(creds, from, to);
@@ -236,10 +244,12 @@ async function load(source, from, to) {
 }
 
 let loading = 0, again = null;
-// Refresh some sources (all by default). A failed source keeps its error;
-// the others still show.
-async function refresh(sources = Object.keys(results)) {
-  if (!Array.isArray(sources)) sources = Object.keys(results);
+// Refresh some calendars (all that are on by default). A failed one keeps
+// its error; the others still show.
+async function refresh(sources) {
+  const on = enabled();
+  sources = Array.isArray(sources) ? sources.filter((s) => on.includes(s)) : on;
+  if (!sources.length) return sendData();
   if (loading) { again = [...new Set([...(again || []), ...sources])]; return; }
   loading++;
   send('loading', true);
@@ -275,6 +285,7 @@ ipcMain.handle('open-event', async (_e, key) => {
   const ev = opened.get(String(key));
   if (!ev) return { ok: false };
   try {
+    if (ev.source === 'holiday') return { ok: true }; // nothing to open
     if (ev.source === 'work') await outlook.openItem(ev.id, ev.recurring ? ev.start.replace('T', ' ') : '');
     else if (/^https:\/\/(www\.google\.com\/calendar|calendar\.google\.com|contacts\.google\.com)\//.test(ev.url)) shell.openExternal(ev.url);
     return { ok: true };
@@ -295,6 +306,8 @@ ipcMain.on('menu', () => buildMenu().popup({ window: widget }));
 ipcMain.on('set-look', (_e, look) => setLook(look));
 ipcMain.on('to-desktop', () => toDesktop());
 ipcMain.on('open-setup', () => openSetup());
+ipcMain.on('open-settings', () => openSettings());
+ipcMain.on('open-new-event', (_e, date) => openNewEvent(date));
 
 // Shortcut panel: pause the current shortcut while you press keys, so pressing
 // it there doesn't move the widget; put it back when the panel closes.
@@ -326,6 +339,8 @@ function buildMenu(connected = googleConnected) {
     { label: 'Snap to top-right', click: () => snap('top-right') },
     { label: 'Snap to bottom-right', click: () => snap('bottom-right') },
     { type: 'separator' },
+    { label: 'New event…', click: () => openNewEvent() },
+    { label: 'Calendars and colours…', click: openSettings },
     { label: 'Keyboard shortcut…', accelerator: s.hotkey, registerAccelerator: false, click: () => send('open-hotkey') },
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
@@ -356,18 +371,127 @@ const trayMenu = () => Menu.buildFromTemplate([
   { label: 'Quit', click: () => app.quit() },
 ]);
 
-// ---------- Connect Google window ----------
+// ---------- Small windows: Connect Google, Calendars and colours, New event ----------
+
+// A plain fixed-size window for one page; onClosed clears its variable.
+function smallWindow(file, title, width, height, onClosed) {
+  const win = new BrowserWindow({
+    width, height, resizable: false, maximizable: false, minimizable: false,
+    title, icon: ICON, autoHideMenuBar: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', file));
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', onClosed);
+  return win;
+}
 
 function openSetup() {
   if (setup) return setup.focus();
-  setup = new BrowserWindow({
-    width: 440, height: 360, resizable: false, maximizable: false, minimizable: false,
-    title: 'Connect Google account', icon: ICON, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
-  });
-  setup.loadFile(path.join(__dirname, 'renderer', 'setup.html'));
-  setup.on('closed', () => { setup = null; });
+  setup = smallWindow('setup.html', 'Connect Google account', 440, 360, () => { setup = null; });
 }
+
+function openSettings() {
+  if (settingsWin) return settingsWin.focus();
+  settingsWin = smallWindow('settings.html', 'Calendars and colours', 420, 430, () => { settingsWin = null; });
+}
+
+// Calendars window: switch a calendar on/off or give it a colour (live).
+ipcMain.handle('calendars', () => store.calendars());
+ipcMain.on('set-calendar', (_e, id, patch) => {
+  if (!(id in results)) return;
+  const cur = store.calendars()[id];
+  const next = {
+    on: typeof patch?.on === 'boolean' ? patch.on : cur.on,
+    color: /^#[0-9a-f]{6}$/i.test(patch?.color || '') ? patch.color.toLowerCase() : cur.color,
+  };
+  store.setCalendar(id, next);
+  pushSettings();
+  if (next.on && !cur.on) refresh([id]);
+  if (!next.on && cur.on) { results[id] = null; sendData(); }
+});
+
+// New event window. date: the day it starts on ("yyyy-mm-dd"), e.g. the day
+// picked in the month grid; today when none.
+let newEventDate = null;
+function openNewEvent(date) {
+  newEventDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null;
+  if (newEvent) { newEvent.webContents.send('new-event-date', newEventDate); return newEvent.focus(); }
+  newEvent = smallWindow('event.html', 'New event', 420, 640, () => { newEvent = null; });
+}
+
+// What the window offers: the calendars you can add to (work and personal, if on).
+ipcMain.handle('new-event-info', () => {
+  const c = store.calendars();
+  const calendars = [
+    c.work.on && { id: 'work', name: 'Work', color: c.work.color },
+    c.personal.on && { id: 'personal', name: 'Personal', color: c.personal.color },
+  ].filter(Boolean);
+  return { calendars, last: store.get().lastCalendar, date: newEventDate };
+});
+
+const localIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const REPEATS = { daily: ['daily', 1], weekly: ['weekly', 1], biweekly: ['weekly', 2], monthly: ['monthly', 1], yearly: ['yearly', 1] };
+const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
+// An alert from the form: 'default' (the calendar's own), 'none', or minutes before.
+const alertOf = (v) => (v === 'default' || v === 'none' ? v : Number.isInteger(Number(v)) && v >= 0 && v <= 40320 ? Number(v) : 'none');
+
+// Add: { calendar, title, location, allDay, startDate, startTime, endDate, endTime,
+// repeat, until, invitees, busy, alerts, notes, url }.
+// Work goes into Outlook, personal into your primary Google calendar.
+ipcMain.handle('add-event', async (_e, f) => {
+  const calendar = f?.calendar === 'personal' ? 'personal' : 'work';
+  if (!store.calendars()[calendar].on) return { ok: false, message: 'That calendar is switched off in Calendars and colours.' };
+  const title = String(f?.title || '').trim().slice(0, 255) || 'New event';
+  const location = String(f?.location || '').trim().slice(0, 255);
+  const allDay = !!f?.allDay;
+  const DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^\d{2}:\d{2}$/;
+  if (!DATE.test(f?.startDate) || !DATE.test(f?.endDate) || (!allDay && !(TIME.test(f?.startTime) && TIME.test(f?.endTime)))) {
+    return { ok: false, message: 'Pick when it starts and ends.' };
+  }
+  let start, end;
+  if (allDay) {
+    const last = new Date(`${f.endDate}T00:00`);
+    start = `${f.startDate}T00:00`;
+    end = `${localIso(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1))}T00:00`; // exclusive
+  } else {
+    start = `${f.startDate}T${f.startTime}`;
+    end = `${f.endDate}T${f.endTime}`;
+  }
+  if (isNaN(new Date(start)) || isNaN(new Date(end)) || new Date(end) <= new Date(start)) return { ok: false, message: 'The event must end after it starts.' };
+
+  const [repeat, interval] = REPEATS[f?.repeat] || [null, 1];
+  const until = repeat && DATE.test(f?.until || '') ? f.until : null;
+  if (until && until < f.startDate) return { ok: false, message: 'Repeat must end after the first event.' };
+  const invitees = [...new Set(String(f?.invitees || '').split(/[,;\s]+/).filter(Boolean))];
+  const bad = invitees.find((m) => !EMAIL.test(m));
+  if (bad) return { ok: false, message: `"${bad.slice(0, 60)}" isn't an email address.` };
+  if (invitees.length > 50) return { ok: false, message: 'Invite at most 50 people.' };
+  const url = String(f?.url || '').trim();
+  if (url && !/^https?:\/\/\S+$/i.test(url)) return { ok: false, message: 'The URL must start with http:// or https://.' };
+  // Neither Outlook nor Google has a URL field: it goes under the notes.
+  const notes = [String(f?.notes || '').trim().slice(0, 8000), url].filter(Boolean).join('\n\n');
+  const alerts = (Array.isArray(f?.alerts) ? f.alerts : []).map(alertOf);
+  try {
+    const ev = {
+      title, location, allDay, start, end, repeat, interval, until, invitees, notes,
+      free: f?.busy === 'free',
+      alert: alerts[0] ?? 'default',                                  // Outlook: one reminder
+      alerts: alerts.filter((a) => typeof a === 'number'),             // Google: up to two
+    };
+    if (calendar === 'work') await outlook.addEvent(ev);
+    else {
+      const creds = await store.getGoogle();
+      if (!creds) return { ok: false, code: 'setup', message: 'Connect your Google account first.' };
+      await google.addEvent(creds, ev);
+    }
+    store.set({ lastCalendar: calendar });
+    newEvent?.close();
+    refresh([calendar]);
+    return { ok: true };
+  } catch (e) { return { ok: false, code: e.code, message: e.message }; }
+});
 
 // Client ID / secret from your Google Cloud project -> browser sign-in ->
 // refresh token stored encrypted. Empty fields keep the saved ones.
@@ -383,7 +507,7 @@ ipcMain.handle('connect-google', async (_e, form) => {
     google.forget();
     googleConnected = true;
     setup?.close();
-    refresh(['personal', 'birthdays']);
+    refresh(['personal', 'birthday']);
     return { ok: true };
   } catch (e) { return { ok: false, message: e.message }; }
 });

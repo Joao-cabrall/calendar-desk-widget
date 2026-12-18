@@ -8,7 +8,7 @@ let month = null;         // { y, m } shown in the Month view
 let picked = null;        // day clicked in the month grid (Date)
 
 const AGENDA_DAYS = 14;
-const SOURCES = { work: 'Work (Outlook)', personal: 'Personal (Google)', birthdays: 'Birthdays' };
+const SOURCES = { work: 'Work (Outlook)', personal: 'Personal (Google)', birthday: 'Birthdays', holiday: 'Holidays' };
 
 // ---------- Dates (pt-PT style, 24 h) ----------
 
@@ -36,13 +36,22 @@ function dayLabel(d) {
 
 // ---------- Filtering ----------
 
-// Birthdays show with All and Personal.
-const visible = (e) => filter === 'all' || (filter === 'work' ? e.source === 'work' : e.source !== 'work');
+// The pills are hidden when only work or only personal calendars are on;
+// then everything shows.
+const pills = () => !$('ctx').hidden;
+const shownFilter = () => (pills() ? filter : 'all');
 
-// Events of one day: all-day and birthdays first (birthdays on top), then by time.
+// Birthdays show with All and Personal; holidays with every filter.
+function visible(e) {
+  const f = shownFilter();
+  return f === 'all' || e.source === 'holiday' || (f === 'work' ? e.source === 'work' : e.source !== 'work');
+}
+
+// Events of one day: holidays, birthdays and other all-day events first, then by time.
+const RANK = { holiday: 2, birthday: 1 };
 function eventsOn(d) {
   return data.events.filter((e) => visible(e) && onDay(e, d)).sort((a, b) =>
-    (b.source === 'birthday') - (a.source === 'birthday') || b.allDay - a.allDay ||
+    (RANK[b.source] || 0) - (RANK[a.source] || 0) || b.allDay - a.allDay ||
     parse(a.start) - parse(b.start) || a.title.localeCompare(b.title));
 }
 
@@ -66,16 +75,16 @@ const open = async (e) => {
 function eventRow(e, d) {
   const li = el('li', `row ev ${e.source}`);
   const mid = el('div', 'mid');
-  const name = el('button', 'name');
+  const name = el(e.source === 'holiday' ? 'span' : 'button', 'name'); // holidays open nothing
   name.append(label(e));
   name.title = [e.title, e.location].filter(Boolean).join('\n');
-  name.onclick = () => open(e);
+  if (e.source !== 'holiday') name.onclick = () => open(e);
   mid.append(name);
   if (e.location) mid.append(el('div', 'kind', e.location));
   li.append(mid);
 
   const right = el('div', 'right');
-  if (e.allDay) right.append(el('div', 'when', e.source === 'birthday' ? '' : 'All day'));
+  if (e.allDay) right.append(el('div', 'when', ['birthday', 'holiday'].includes(e.source) ? '' : 'All day'));
   else {
     const s = parse(e.start), end = parse(e.end);
     // An event that started on an earlier day shows "→ end".
@@ -160,11 +169,12 @@ new ResizeObserver(() => requestAnimationFrame(fillCells)).observe($('grid'));
 
 function renderErrors() {
   const banners = [];
+  const f = shownFilter();
   for (const [src, err] of Object.entries(data.errors || {})) {
     // Personal and birthdays fail together when Google isn't connected: one banner.
-    if (src === 'birthdays' && data.errors.personal?.code === err.code && ['setup', 'reauth'].includes(err.code)) continue;
-    if (filter === 'work' && src !== 'work') continue;
-    if (filter === 'personal' && src === 'work') continue;
+    if (src === 'birthday' && data.errors.personal?.code === err.code && ['setup', 'reauth'].includes(err.code)) continue;
+    if (f === 'work' && src !== 'work') continue;
+    if (f === 'personal' && src === 'work') continue;
     const b = el('div', 'error');
     const label = ['setup', 'reauth'].includes(err.code) && src !== 'work' ? 'Google' : SOURCES[src];
     b.append(el('span', null, `${label}: ${err.message}`));
@@ -177,10 +187,11 @@ function renderErrors() {
 }
 
 function render() {
+  if (!month) return; // settings not loaded yet
   $('title').textContent = tab === 'agenda' ? 'Agenda' : 'Month';
   $('today').textContent = pt(new Date(), { weekday: 'long', day: 'numeric', month: 'long' });
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === tab));
-  document.querySelectorAll('.ctx button').forEach((b) => b.classList.toggle('on', b.dataset.f === filter));
+  document.querySelectorAll('.ctx button').forEach((b) => b.classList.toggle('on', b.dataset.f === shownFilter()));
   $('month').hidden = tab !== 'month';
   $('list').classList.toggle('under', tab === 'month');
   renderErrors();
@@ -197,8 +208,15 @@ function toast(msg) {
 function applySettings(s) {
   view = s;
   applyOpacity(s.opacity);
-  document.documentElement.style.setProperty('--accent', s.accent);
+  const root = document.documentElement.style;
+  root.setProperty('--accent', s.accent);
+  // Calendar colours (Calendars and colours window): --work, --personal, …
+  for (const [id, c] of Object.entries(s.calendars)) root.setProperty(`--${id}`, c.color);
+  // Pills only when both work and personal calendars are on.
+  const work = s.calendars.work.on, personal = s.calendars.personal.on || s.calendars.birthday.on;
+  $('ctx').hidden = !(work && personal);
   $('desk').title = `Send to desktop (${s.hotkey.replace('Super', 'Win')} brings it back)`;
+  render();
 }
 
 // Card tint + text outline for an opacity (0-100). Without blur and with a
@@ -313,6 +331,11 @@ $('prev').onclick = () => goMonth(-1);
 $('next').onclick = () => goMonth(1);
 $('mtitle').onclick = () => goMonth(0);
 $('refresh').onclick = () => window.api.refresh();
+// "+": new event, on the day picked in the month grid (else today).
+$('add').onclick = () => {
+  const d = tab === 'month' && picked ? picked : new Date();
+  window.api.openNewEvent(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+};
 $('more').onclick = () => window.api.menu();
 $('desk').onclick = () => window.api.toDesktop();
 
@@ -331,8 +354,7 @@ window.api.settings().then((s) => {
   filter = s.filter || 'all';
   const n = new Date();
   month = month || { y: n.getFullYear(), m: n.getMonth() };
-  applySettings(s);
-  render();
+  applySettings(s); // (draws the page)
 });
 
 // Redraw after midnight (Today / Tomorrow move on).
