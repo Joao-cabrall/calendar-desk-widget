@@ -1,0 +1,191 @@
+/* iOS/macOS-style widget (same look as Notion Desk Widget). Colours follow
+   the Windows light/dark setting. */
+:root {
+  --accent: #0a84ff;
+  --red: #ff3b30;
+  --work: #0a84ff;         /* dot colours per calendar */
+  --personal: #34c759;
+  --birthday: #ff9f0a;
+  --text: #1c1c1e;
+  --muted: rgba(60, 60, 67, .6);
+  --line: rgba(60, 60, 67, .14);
+  --seg-bg: rgba(118, 118, 128, .14);
+  --seg-on: rgba(255, 255, 255, .95);
+  --tint: 255, 255, 255;   /* card colour, RGB */
+  --alpha: .45;            /* set from the Transparency setting */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --red: #ff453a;
+    --personal: #30d158;
+    --text: #f2f2f7;
+    --muted: rgba(235, 235, 245, .6);
+    --line: rgba(84, 84, 88, .5);
+    --seg-bg: rgba(118, 118, 128, .24);
+    --seg-on: rgba(99, 99, 102, .9);
+    --tint: 28, 28, 30;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; }
+body {
+  font: 14px/1.3 "Segoe UI Variable Text", "Segoe UI Variable", Inter, "Segoe UI", sans-serif;
+  color: var(--text);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] { display: none !important; } /* beat display:flex below */
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus:not(:focus-visible) { outline: none; } /* no ring after a mouse click */
+
+/* The card fills the window. On Windows 11 the acrylic blur is behind it;
+   on Windows 10 there is no blur, so the card is more opaque. */
+.card {
+  position: relative;
+  height: 100%;
+  display: flex; flex-direction: column;
+  padding: 14px 14px 8px;
+  background: rgba(var(--tint), var(--alpha));
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+/* With blur, Windows 11 rounds the window itself (about 8px) and the blur
+   can't be clipped further, so the card uses the same radius. */
+body.acrylic .card { border-radius: 8px; }
+/* See-through without blur: a soft glow behind the letters keeps them
+   readable on any background (like iOS text on wallpaper). */
+body.outline { --halo: rgba(var(--tint), .75); }
+body.outline .card {
+  text-shadow: 0 0 2px var(--halo), 0 1px 3px var(--halo), 0 0 6px rgba(var(--tint), .45);
+}
+body.outline button { text-shadow: inherit; } /* Chromium turns it off on buttons */
+body.outline .seg, body.outline .icon:hover {
+  box-shadow: 0 0 0 1px rgba(var(--tint), .5), 0 0 4px rgba(var(--tint), .6);
+}
+
+/* Header: drag handle */
+.head { display: flex; align-items: center; gap: 4px; -webkit-app-region: drag; padding: 0 2px 10px; }
+.logo { width: 34px; height: 34px; margin-right: 8px; -webkit-user-drag: none; }
+.titles { flex: 1; min-width: 0; }
+h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
+#today { font-size: 12px; color: var(--muted); }
+.icon {
+  -webkit-app-region: no-drag;
+  width: 28px; height: 28px; border-radius: 50%;
+  font-size: 16px; line-height: 28px; color: var(--muted);
+}
+.icon:hover { background: var(--seg-bg); color: var(--text); }
+#refresh.spin { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Segmented control */
+.seg { display: flex; background: var(--seg-bg); border-radius: 9px; padding: 2px; margin-bottom: 8px; }
+.seg button { flex: 1; padding: 4px 0; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.seg button.on { background: var(--seg-on); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
+/* All / Work / Personal filter: small pills under the tabs */
+.ctx { display: flex; gap: 6px; margin: -2px 0 8px; }
+.ctx button { display: flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--seg-bg); }
+.ctx button.on { background: var(--accent); color: #fff; }
+.ctx button.on .dot { box-shadow: 0 0 0 1.5px #fff; }
+
+/* Calendar colour dots */
+.dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.dot.work { background: var(--work); }
+.dot.personal { background: var(--personal); }
+.dot.birthday { background: var(--birthday); }
+
+/* Error banners (one per source) */
+.error {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; padding: 8px 10px; margin-bottom: 6px;
+  border-radius: 10px; background: rgba(255, 59, 48, .14);
+}
+.error span { flex: 1; }
+.error button { font-weight: 600; color: var(--red); -webkit-app-region: no-drag; }
+
+/* Month grid */
+.month { flex: none; margin-bottom: 4px; }
+.mhead .icon { width: 24px; height: 24px; line-height: 24px; }
+.mhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
+.mtitle { font-weight: 700; font-size: 14px; padding: 1px 8px; border-radius: 6px; }
+.mtitle:hover { background: var(--seg-bg); }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1px; text-align: center; }
+.wd { font-size: 10.5px; font-weight: 600; color: var(--muted); padding-bottom: 1px; }
+.cell { display: flex; flex-direction: column; align-items: center; padding: 0; border-radius: 8px; }
+.cell:hover { background: var(--seg-bg); }
+.cell.out { color: var(--muted); opacity: .55; }
+.num { width: 20px; height: 20px; line-height: 20px; border-radius: 50%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cell.today .num { background: var(--red); color: #fff; font-weight: 700; }   /* like iOS */
+.cell.picked:not(.today) .num { background: var(--text); color: rgb(var(--tint)); font-weight: 700; }
+.dots { display: flex; gap: 2px; height: 5px; }
+.dots .dot { width: 4px; height: 4px; }
+
+/* List */
+.list { list-style: none; flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.list.under { flex: 1 0 64px; border-top: 1px solid var(--line); padding-top: 2px; }
+.list::-webkit-scrollbar { width: 6px; }
+.list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+.day {
+  font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px;
+  color: var(--muted); padding: 10px 2px 3px;
+}
+.day:first-child { padding-top: 4px; }
+.day.today { color: var(--red); }
+.row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 2px; border-bottom: 1px solid var(--line);
+}
+.row:last-child, .row:has(+ .day) { border-bottom: 0; }
+
+.mid { flex: 1; min-width: 0; }
+.name {
+  display: block; text-align: left; width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.name:hover { text-decoration: underline; }
+.kind { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.right { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.when { font-size: 12px; font-weight: 600; }
+.when.end, .when:only-child { font-weight: 400; color: var(--muted); }
+
+.empty { flex: 1; text-align: center; color: var(--muted); padding-top: 30px; }
+.foot { font-size: 11px; color: var(--muted); text-align: center; padding-top: 6px; }
+
+/* Custom transparency panel */
+.look {
+  position: absolute; left: 14px; right: 14px; top: 64px;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border-radius: 14px;
+  background: rgba(40, 40, 42, .95); color: #fff; text-shadow: none;
+  box-shadow: 0 6px 20px rgba(0,0,0,.3); font-size: 13px;
+}
+.look-row { display: flex; justify-content: space-between; align-items: center; }
+#look-val { font-variant-numeric: tabular-nums; color: #64d2ff; font-weight: 600; }
+.look input[type=range] { width: 100%; accent-color: var(--accent); }
+.look input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+#look-done { align-self: flex-end; color: #64d2ff; font-weight: 600; }
+.chips { display: flex; gap: 5px; align-items: center; }
+
+/* Keyboard shortcut panel */
+.keys-box {
+  padding: 10px; border-radius: 8px; text-align: center;
+  font-size: 17px; font-weight: 700; letter-spacing: .3px;
+  border: 1px solid var(--accent); background: rgba(255,255,255,.08);
+}
+.keys-msg { font-size: 12px; color: #bbb; min-height: 15px; }
+.keys-msg.bad { color: #ff6961; }
+#keys .plain { color: #bbb; }
+#keys-save { color: #64d2ff; font-weight: 700; }
+#keys-save:disabled { opacity: .4; }
+
+/* Message toast (e.g. an event couldn't be opened) */
+.toast {
+  position: absolute; left: 14px; right: 14px; bottom: 26px;
+  padding: 9px 14px; border-radius: 12px;
+  background: rgba(40, 40, 42, .92); color: #fff; font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.25);
+}

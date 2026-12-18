@@ -1,0 +1,112 @@
+# Calendar Desk Widget
+
+A small desktop widget for Windows 11 that shows your work calendar (classic Outlook), your personal Google Calendar and your contacts' birthdays together, like the iOS Calendar app. It's the twin of **Notion Desk Widget**: same look, same tray, shortcut and desktop behaviour.
+
+- **Work** comes from the classic Outlook desktop app already signed in on this PC. No Microsoft Graph, no app registration and no admin consent, so your organisation doesn't have to approve anything. Work events stay on this PC: they're kept in memory only, never written to disk or sent anywhere.
+- **Personal** comes from your Google Calendar (primary calendar), read-only.
+- **Birthdays** 🎂 come from your Google Contacts, with the age when the birth year is known.
+
+Read-only: the widget never creates or changes events.
+
+## Install
+
+1. Download `Calendar-Desk-Widget-Setup-<version>.exe` from the repository's **Releases** page and run it.
+2. The installer isn't code-signed, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+3. Choose a folder (or keep the default) and finish.
+
+The widget appears at the top-right of the screen with your Outlook events. It has no taskbar button: use its calendar icon in the system tray (Show / Minimize / Refresh / Quit). If you don't see the icon, click the **^** arrow next to the clock; you can drag the icon onto the taskbar to keep it visible.
+
+To add your personal calendar and birthdays, set up Google once (below).
+
+## Connect your Google account (once, about 10 minutes)
+
+Google needs an "OAuth client" that belongs to you. You create it in your own free Google Cloud project, signed in with your **Gmail** account (not your work account).
+
+1. **Create a project.** Open <https://console.cloud.google.com/> and sign in with your Gmail account. Click the project picker at the top → **New project** → name it `Calendar Desk Widget` → **Create**. Make sure it's selected in the picker.
+2. **Turn on the two APIs.** Go to **APIs & Services → Library**. Search for **Google Calendar API** → **Enable**. Go back, search for **People API** → **Enable**.
+3. **Set up the consent screen.** Go to **APIs & Services → OAuth consent screen** (also called **Google Auth Platform**) → **Get started**.
+   - App name: `Calendar Desk Widget`. User support email: your Gmail address. **Next**.
+   - Audience: **External**. **Next**.
+   - Contact email: your Gmail address. **Next**, tick the agreement, **Continue**, **Create**.
+4. **Add the read-only scopes.** In **Data Access**, click **Add or remove scopes**. Find and tick these two (type them in the filter box):
+   - `.../auth/calendar.events.readonly` (see the events of your calendars)
+   - `.../auth/contacts.readonly` (see your contacts, used only for birthdays)
+
+   Click **Update**, then **Save**.
+5. **Publish it, so you don't have to sign in again every week.** In **Audience**, click **Publish app** → **Confirm**. The status becomes **In production**.
+   - Why: while an app is in **Testing**, Google makes its sign-ins expire after **7 days**. Once it's **In production**, the sign-in keeps working.
+   - You don't need to send the app to Google for verification: it's only for you (unverified apps may have up to 100 users). The only difference is a warning screen when you sign in (step 7).
+6. **Create the client.** Go to **Clients** (or **APIs & Services → Credentials**) → **Create client** → Application type **Desktop app** → name `Calendar Desk Widget` → **Create**. Copy the **Client ID** and the **Client secret** shown. If you download the JSON file, keep it outside this repository; don't commit it.
+7. **Connect the widget.** In the widget click **⋯ → Connect Google account…** (or **Connect** on the banner). Paste the Client ID and Client secret and click **Sign in with Google**. Your browser opens:
+   - Choose your Gmail account.
+   - "Google hasn't verified this app": click **Advanced → Go to Calendar Desk Widget (unsafe)**. It's your own app, so this is expected.
+   - Allow both read-only permissions and click **Continue**.
+   - The tab says "connected"; close it. Your events and birthdays appear in the widget.
+
+If you connected while the app was still in **Testing**, connect once more after publishing it (**⋯ → Change Google account…**), so the widget gets a sign-in that doesn't expire.
+
+The Client secret and Google's refresh token are stored encrypted for your Windows user only (Electron safeStorage / Windows DPAPI), in `%APPDATA%\Calendar Desk Widget\google.bin`. They are never saved as plain text and never leave the main process of the app. To disconnect completely, remove **Calendar Desk Widget** at <https://myaccount.google.com/permissions> and delete that file.
+
+## Outlook (work)
+
+The widget reads the **default calendar of the classic Outlook app** through Outlook's COM object model, with a small PowerShell script (`src/outlook.ps1`). Outlook must be installed and signed in to your work account. If Outlook isn't open, Windows starts it in the background for each refresh.
+
+If the Work banner shows a message:
+
+- **"Classic Outlook is not installed"** or **"the new Outlook has no COM access"**: the new Outlook (the free app in Windows) can't be read by other apps. Install classic Outlook (Microsoft 365 apps), or turn off the **New Outlook** switch at the top-right of classic Outlook.
+- **"Outlook didn't answer"**: Outlook may be showing an "A program is trying to access…" prompt. Click **Allow**, then **Retry**. The widget only reads fields that normally don't trigger the prompt (subject, times, location).
+- **"Outlook blocked access"**: programmatic access is blocked on this PC (antivirus or a policy). Check **File → Options → Trust Center → Trust Center Settings → Programmatic Access**.
+
+## Getting it back
+
+- **On the desktop** (⤓ in the header): it sits on the wallpaper, behind your apps. Minimise your apps or press **Win+D** (or swipe down with three fingers) and it's there. Show desktop never minimises it.
+- **Over your apps:** click the tray icon (or tray icon → **Show**). It stays on top of every app until you press ⤓.
+- **Ctrl+Alt+C** switches between the two: over your apps ↔ on the desktop. It also brings the widget back after **Minimize**. To use other keys: **⋯ → Keyboard shortcut…**, press the keys, then **Save**. (The Notion widget uses Ctrl+Alt+N, so the two don't clash.)
+- **Minimize** (⋯ menu or tray menu) hides it until you click the tray icon. **Alt+F4** hides it too. **Quit** closes it.
+- **After Quit:** open **Start**, type **Calendar Desk Widget** and press Enter. With **⋯ → Start with Windows** on, it also starts by itself when you sign in.
+
+## Using it
+
+- **Agenda · Month** switch the view. The widget remembers the last one.
+  - **Agenda:** the next 14 days, grouped **Today**, **Tomorrow**, then weekday and date. Birthdays 🎂 and all-day events come first in each day. Times are 24-hour, dates are Portuguese (Portugal).
+  - **Month:** a month grid starting on Monday. **‹ ›** change the month; click the month name to go back to today. Today is in red, and dots show which calendars have events that day. Click a day to list its events under the grid.
+- **All · Work · Personal** filter the calendars. Birthdays show with **All** and **Personal**. The widget remembers your choice.
+- Dot colours: **blue** Work (Outlook), **green** Personal (Google), **orange** Birthdays.
+- Click an event to open it: work events open in Outlook (a recurring meeting opens that occurrence), Google events and birthdays open in the browser.
+- **↻** refreshes now. The widget also refreshes every 5 minutes and when the PC wakes up. The footer shows **Updated HH:MM**.
+- If a calendar can't be read, a red banner says why, with **Retry** for that calendar alone; the other calendars still show. Google rate limits are retried automatically with growing waits.
+- Drag the widget by its header. Resize it from its edges; position and size are remembered. It follows the Windows light/dark setting.
+- **⋯ → Transparency** has four presets: **Low** and **Medium** blur what's behind; **High** and **Transparent** don't blur, so you can see through them (without blur and below 50 %, letters get a soft glow so they stay readable). **Custom…** opens a slider (0–100 % opacity) and a **Blur background** switch.
+- **⋯** also has: snap to a corner, keyboard shortcut, start with Windows, connect/change Google account, refresh, minimize and quit.
+
+## Uninstall
+
+1. Optional: first untick **⋯ → Start with Windows**.
+2. Open **Settings → Apps → Installed apps**, find **Calendar Desk Widget**, then **⋯ → Uninstall**.
+3. To also remove your saved settings and encrypted Google sign-in, delete this folder:
+   `%APPDATA%\Calendar Desk Widget`
+4. Optional: remove the app's access at <https://myaccount.google.com/permissions>, and delete the Google Cloud project if you don't need it any more.
+
+## For developers
+
+```powershell
+npm install
+npm start            # run the widget
+npm run icons        # redraw the logo and tray icon (scripts/make-icon.js)
+npm run dist         # build the installer into dist\
+```
+
+- `src/main.js`: window, tray, menus, shortcut, refresh, IPC. The window, tray, shortcut and desktop-layer code is the same as Notion Desk Widget's.
+- `src/win32.js`: puts the widget just above the desktop (Progman/WorkerW) through koffi, again on every foreground change and at 400 ms and 1.5 s. Native calls are never nested.
+- `src/outlook.js` + `src/outlook.ps1`: work calendar through Outlook COM.
+- `src/google.js`: Google sign-in (loopback redirect + PKCE) and the Calendar / People API calls.
+- `src/store.js`: settings and the encrypted Google sign-in.
+- `src/renderer/`: the widget page and the Connect Google window. The page never sees tokens, Outlook IDs or links: it asks main to open an event by a key.
+
+You can test the Outlook script on its own (prints JSON, saves nothing):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File src\outlook.ps1 -From 2026-12-01 -To 2026-12-31
+```
+
+If `npm run dist` fails with `!include: could not open file`, the project folder's path is too long for the NSIS compiler. Copy the project to a short folder such as `C:\dev\calendar` and build there.

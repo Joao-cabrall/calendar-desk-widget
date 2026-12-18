@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Connect Google account</title>
+  <style>
+    body { font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; margin: 20px; color: #1c1c1e; background: #f5f5f7; }
+    @media (prefers-color-scheme: dark) { body { color: #f2f2f7; background: #1c1c1e; } input { background: #2c2c2e; color: #f2f2f7; border-color: #48484a; } }
+    h1 { font-size: 16px; margin: 0 0 6px; }
+    p { margin: 0 0 12px; opacity: .75; }
+    label { display: block; font-weight: 600; margin: 10px 0 4px; }
+    input { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #c7c7cc; border-radius: 6px; font: inherit; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+    button { font: inherit; font-weight: 600; padding: 7px 16px; border: 0; border-radius: 6px; background: #0a84ff; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .5; }
+    #msg { color: #ff453a; font-size: 12px; flex: 1; margin-right: 10px; }
+    #msg.ok { color: inherit; opacity: .75; }
+  </style>
+</head>
+<body>
+  <h1>Connect Google account</h1>
+  <p>Paste the OAuth client from your Google Cloud project (see the README), then sign in with your Gmail account in the browser. Read-only: events and contacts' birthdays.</p>
+  <form id="f" autocomplete="off">
+    <label for="id">Client ID</label>
+    <input id="id" placeholder="…apps.googleusercontent.com" spellcheck="false">
+    <label for="secret">Client secret</label>
+    <input id="secret" type="password" placeholder="GOCSPX-…" spellcheck="false">
+    <div class="row">
+      <span id="msg"></span>
+      <button id="go" type="submit">Sign in with Google</button>
+    </div>
+  </form>
+  <script src="setup.js"></script>
+</body>
+</html>

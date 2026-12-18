@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+# Never commit secrets (the app keeps its Google sign-in encrypted in
+# %APPDATA%\Calendar Desk Widget, outside this folder)
+.env
+*.token
+*.bin
+client_secret*.json

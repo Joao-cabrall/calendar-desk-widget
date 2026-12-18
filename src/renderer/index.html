@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Calendar Desk Widget</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <header class="head">
+      <img class="logo" src="logo.png" alt="">
+      <div class="titles">
+        <h1 id="title">Agenda</h1>
+        <p id="today"></p>
+      </div>
+      <button id="refresh" class="icon" title="Refresh" aria-label="Refresh">↻</button>
+      <button id="desk" class="icon" title="Send to desktop (Ctrl+Alt+C brings it back)" aria-label="Send to desktop">⤓</button>
+      <button id="more" class="icon" title="Settings" aria-label="Settings">⋯</button>
+    </header>
+
+    <nav class="seg" role="tablist">
+      <button data-view="agenda" role="tab">Agenda</button>
+      <button data-view="month" role="tab">Month</button>
+    </nav>
+
+    <!-- Which calendars: all, work (Outlook) or personal (Google + birthdays). -->
+    <nav id="ctx" class="ctx">
+      <button data-f="all">All</button>
+      <button data-f="work"><i class="dot work"></i>Work</button>
+      <button data-f="personal"><i class="dot personal"></i>Personal</button>
+    </nav>
+
+    <!-- One banner per failed source, each with its own Retry. -->
+    <div id="errors"></div>
+
+    <!-- Month grid (Month view) -->
+    <section id="month" class="month" hidden>
+      <div class="mhead">
+        <button id="prev" class="icon" title="Previous month" aria-label="Previous month">‹</button>
+        <button id="mtitle" class="mtitle" title="Go to today"></button>
+        <button id="next" class="icon" title="Next month" aria-label="Next month">›</button>
+      </div>
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="empty" hidden>No events</p>
+
+    <footer id="updated" class="foot"></footer>
+
+    <!-- Custom transparency (⋯ → Transparency → Custom…) -->
+    <div id="look" class="look" hidden>
+      <div class="look-row">
+        <span>Opacity</span>
+        <span id="look-val"></span>
+      </div>
+      <input id="look-opacity" type="range" min="0" max="100" step="1">
+      <label id="look-blur-row" class="look-row">
+        <span>Blur background</span>
+        <input id="look-blur" type="checkbox">
+      </label>
+      <button id="look-done">Done</button>
+    </div>
+
+    <!-- Keyboard shortcut (⋯ → Keyboard shortcut…) -->
+    <div id="keys" class="look" hidden>
+      <span>Shortcut to show the widget over your apps (press it again to send it back to the desktop)</span>
+      <div id="keys-box" class="keys-box"></div>
+      <p id="keys-msg" class="keys-msg"></p>
+      <div class="look-row">
+        <button type="button" id="keys-default" class="plain">Default</button>
+        <span class="chips">
+          <button type="button" id="keys-cancel" class="plain">Cancel</button>
+          <button type="button" id="keys-save">Save</button>
+        </span>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
