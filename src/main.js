@@ -59,8 +59,14 @@ app.on('second-instance', () => showWidget());
 
 // inFront: show it above other windows (when the user just acted on it);
 // otherwise show it quietly (at start-up).
-// onShown: called once it's on screen (to drop the window it replaces).
-function createWidget(inFront = false, onShown) {
+// Windows being replaced (blur switched): closed as soon as the newest window
+// is on screen. A set, so pressing the shortcut again mid-swap can't leave an
+// old window behind.
+const retired = new Set();
+
+// inFront: show it above other windows; stayHidden: keep it hidden (it replaces
+// a hidden one).
+function createWidget(inFront = false, stayHidden = false) {
   const s = store.get();
   const b = s.bounds || cornerBounds('top-right', { width: 340, height: 430 });
   material = materialFor(look());
@@ -85,11 +91,19 @@ function createWidget(inFront = false, onShown) {
     if (lastBackdrop) send('backdrop', lastBackdrop);
     backdropSoon();
   });
-  win.once('ready-to-show', () => {
-    if (inFront) { win.show(); win.focus(); } else win.showInactive();
+  let isReady = false;
+  const ready = () => {
+    clearTimeout(readyT);
+    if (isReady || win.isDestroyed()) return;
+    isReady = true;
+    if (widget !== win) { win.destroy(); return; } // a newer window took over
+    if (stayHidden) { /* stays hidden */ } else if (inFront) { win.show(); win.focus(); } else win.showInactive();
     applyPlace();
-    onShown?.();
-  });
+    for (const w of retired) if (w !== win && !w.isDestroyed()) w.destroy();
+    retired.clear();
+  };
+  win.once('ready-to-show', ready);
+  const readyT = setTimeout(ready, 3000); // in case Electron never says it's ready
 
   // "Show desktop" (Win+D / three-finger swipe down) minimises every window.
   // The widget isn't minimised that way: bring it straight back in its place
@@ -153,9 +167,9 @@ function applyLook(inFront, then) {
   backdropSoon();
   if (!widget || widget.isDestroyed()) return false;
   if (materialFor(look()) === material) { pushSettings(); return false; }
-  const old = widget;
-  const shown = old.isVisible();
-  createWidget(inFront, () => { old.destroy(); if (!shown && !inFront) widget.hide(); });
+  const shown = widget.isVisible() || retired.size > 0;
+  retired.add(widget);
+  createWidget(inFront, !shown && !inFront);
   if (then) widget.webContents.once('did-finish-load', then);
   return true;
 }
@@ -194,6 +208,8 @@ function showWidget() {
 // "In front" is where you see it: kept over apps, or just showing over them
 // (e.g. after you clicked it), so the shortcut always sends it back then.
 function toggleWidget() {
+  // Mid-swap the new window isn't on screen yet: go by where it's going.
+  if (retired.size > 0) return store.get().place === 'front' ? toDesktop() : showWidget();
   const shown = widget && !widget.isDestroyed() && widget.isVisible();
   if (shown && (store.get().place === 'front' || win32.overApps(widget))) toDesktop();
   else showWidget();
@@ -338,6 +354,7 @@ ipcMain.on('to-desktop', () => toDesktop());
 ipcMain.on('open-setup', () => openSetup());
 ipcMain.on('open-settings', () => openSettings());
 ipcMain.on('open-new-event', (_e, date) => openNewEvent(date));
+ipcMain.on('open-edit-event', (_e, key) => openEditEvent(String(key)));
 
 // Shortcut panel: pause the current shortcut while you press keys, so pressing
 // it there doesn't move the widget; put it back when the panel closes.
@@ -445,20 +462,72 @@ ipcMain.on('set-calendar', (_e, id, patch) => {
 // New event window. date: the day it starts on ("yyyy-mm-dd"), e.g. the day
 // picked in the month grid; today when none.
 let newEventDate = null;
+let editing = null; // the event open in Edit event: { key, ev, occurrence }
 function openNewEvent(date) {
   newEventDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null;
-  if (newEvent) { newEvent.webContents.send('new-event-date', newEventDate); return newEvent.focus(); }
-  newEvent = smallWindow('event.html', 'New event', 420, 640, () => { newEvent = null; });
+  if (newEvent && !editing) { newEvent.webContents.send('new-event-date', newEventDate); return newEvent.focus(); }
+  newEvent?.destroy();
+  editing = null;
+  const win = newEvent = smallWindow('event.html', 'New event', 420, 640, () => { if (newEvent === win) { newEvent = null; editing = null; } });
 }
 
-// What the window offers: the calendars you can add to (work and personal, if on).
-ipcMain.handle('new-event-info', () => {
+// Click on a work or personal event: the same window, filled in, to edit it.
+function openEditEvent(key) {
+  const ev = opened.get(key);
+  if (!ev || !['work', 'personal'].includes(ev.source)) return;
+  newEvent?.destroy();
+  editing = { key, ev, occurrence: false };
+  const win = newEvent = smallWindow('event.html', 'Edit event', 420, 680, () => { if (newEvent === win) { newEvent = null; editing = null; } });
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// What the window offers: the calendars you can add to (work and personal, if
+// on); for Edit event, the event's own calendar and its fields.
+ipcMain.handle('new-event-info', async () => {
   const c = store.calendars();
-  const calendars = [
-    c.work.on && { id: 'work', name: 'Work', color: c.work.color },
-    c.personal.on && { id: 'personal', name: 'Personal', color: c.personal.color },
-  ].filter(Boolean);
-  return { calendars, last: store.get().lastCalendar, date: newEventDate };
+  const cal = (id) => ({ id, name: id === 'work' ? 'Work' : 'Personal', color: c[id].color });
+  if (!editing) {
+    const calendars = ['work', 'personal'].filter((id) => c[id].on).map(cal);
+    return { calendars, last: store.get().lastCalendar, date: newEventDate };
+  }
+  const { ev } = editing;
+  const base = { edit: true, calendars: [cal(ev.source)], last: ev.source, source: ev.source };
+  try {
+    let d;
+    if (ev.source === 'work') d = await outlook.getEvent(ev.id, ev.recurring ? ev.start.replace('T', ' ') : '');
+    else {
+      const creds = await store.getGoogle();
+      if (!creds) throw Object.assign(new Error('Connect your Google account first.'), { code: 'setup' });
+      d = await google.getEvent(creds, ev.id);
+    }
+    editing.occurrence = !!d.occurrence;
+    // All-day: the form shows the last day; the calendars keep the day after.
+    let endDate = d.end.slice(0, 10);
+    if (d.allDay) { const x = new Date(`${endDate}T00:00`); x.setDate(x.getDate() - 1); endDate = `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; }
+    // Alerts: Outlook has one reminder (-1 = none); Google 'default' or minutes.
+    const alerts = ev.source === 'work' ? [d.reminder < 0 ? 'none' : d.reminder]
+      : d.alerts === 'default' ? ['default'] : d.alerts.length ? [...d.alerts].sort((a, b) => a - b) : ['none'];
+    return { ...base, event: {
+      title: d.title, location: d.location || '', notes: d.notes || '', allDay: d.allDay,
+      startDate: d.start.slice(0, 10), startTime: d.start.slice(11, 16),
+      endDate, endTime: d.end.slice(11, 16),
+      busy: d.free ? 'free' : 'busy', alerts: alerts.map(String),
+      invitees: (d.invitees || []).join(', '),
+      occurrence: !!d.occurrence, invited: !!d.invited,
+    } };
+  } catch (e) { return { ...base, failed: e.message, code: e.code }; }
+});
+
+// Edit event: open it in Outlook / Google instead (the button in the window).
+ipcMain.handle('open-editing-event', async () => {
+  if (!editing) return { ok: false };
+  const ev = editing.ev;
+  try {
+    if (ev.source === 'work') await outlook.openItem(ev.id, ev.recurring ? ev.start.replace('T', ' ') : '');
+    else if (/^https:\/\/(www\.google\.com\/calendar|calendar\.google\.com)\//.test(ev.url)) shell.openExternal(ev.url);
+    return { ok: true };
+  } catch (e) { return { ok: false, message: e.message }; }
 });
 
 const localIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -472,7 +541,7 @@ const alertOf = (v) => (v === 'default' || v === 'none' ? v : Number.isInteger(N
 // repeat, until, invitees, busy, alerts, notes, url }.
 // Work goes into Outlook, personal into your primary Google calendar.
 ipcMain.handle('add-event', async (_e, f) => {
-  const calendar = f?.calendar === 'personal' ? 'personal' : 'work';
+  const calendar = editing ? editing.ev.source : f?.calendar === 'personal' ? 'personal' : 'work';
   if (!store.calendars()[calendar].on) return { ok: false, message: 'That calendar is switched off in Calendars and colours.' };
   const title = String(f?.title || '').trim().slice(0, 255) || 'New event';
   const location = String(f?.location || '').trim().slice(0, 255);
@@ -511,13 +580,22 @@ ipcMain.handle('add-event', async (_e, f) => {
       alert: alerts[0] ?? 'default',                                  // Outlook: one reminder
       alerts: alerts.filter((a) => typeof a === 'number'),             // Google: up to two
     };
-    if (calendar === 'work') await outlook.addEvent(ev);
+    if (editing) {
+      // Edit: one occurrence of a repeating event keeps its series' repeat.
+      if (editing.occurrence) Object.assign(ev, { repeat: null, until: null });
+      if (calendar === 'work') await outlook.updateEvent({ ...ev, id: editing.ev.id, at: editing.ev.recurring ? editing.ev.start.replace('T', ' ') : '' });
+      else {
+        const creds = await store.getGoogle();
+        if (!creds) return { ok: false, code: 'setup', message: 'Connect your Google account first.' };
+        await google.updateEvent(creds, editing.ev.id, ev, editing.occurrence);
+      }
+    } else if (calendar === 'work') await outlook.addEvent(ev);
     else {
       const creds = await store.getGoogle();
       if (!creds) return { ok: false, code: 'setup', message: 'Connect your Google account first.' };
       await google.addEvent(creds, ev);
     }
-    store.set({ lastCalendar: calendar });
+    if (!editing) store.set({ lastCalendar: calendar });
     newEvent?.close();
     refresh([calendar]);
     return { ok: true };

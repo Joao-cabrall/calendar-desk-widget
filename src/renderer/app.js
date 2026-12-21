@@ -66,7 +66,10 @@ const el = (tag, cls, text) => {
 
 const label = (e) => (e.source === 'birthday' ? `🎂 ${e.title}${e.age != null ? ` (${e.age})` : ''}` : e.title);
 
+// Work and personal events open the Edit event window (with an Open in Outlook /
+// Google button there); birthdays open the contact in the browser.
 const open = async (e) => {
+  if (e.source === 'work' || e.source === 'personal') return window.api.openEditEvent(e.key);
   const res = await window.api.openEvent(e.key);
   if (!res.ok && res.message) toast(res.message);
 };

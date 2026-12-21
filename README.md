@@ -7,7 +7,7 @@ A small desktop widget for Windows 11 that shows your work calendar (classic Out
 - **Birthdays** 🎂 come from your Google Contacts, with the age when the birth year is known.
 - **Holidays** are Portugal's national public holidays, worked out by the widget itself (no account needed).
 
-You can add events with **+**: work events go into Outlook, personal ones into your Google Calendar. The widget never changes or deletes existing events.
+You can add events with **+** and edit them by clicking them: work events in Outlook, personal ones in your Google Calendar. The widget never deletes events.
 
 ## Install
 
@@ -79,7 +79,12 @@ If the Work banner shows a message:
   - It starts on the day you picked in the month grid (else today), at the next full hour, one hour long; moving the start moves the end with it. **Add** saves it straight into Outlook or your Google Calendar, and it appears in the widget.
 - **⋯ → Calendars and colours…** opens a window with a tick box for each calendar (**Work**, **Personal**, **Birthdays**, **Holidays**) and its colour: nine pastel colours or any other with the rainbow circle. Changes apply straight away; a calendar that's switched off isn't read at all.
 - Default colours, pastel like Apple Calendar: **blue** Work, **green** Personal, **orange** Birthdays, **purple** Holidays. Events show as tinted cards with a coloured bar.
-- Click an event to open it: work events open in Outlook (a recurring meeting opens that occurrence), Google events and birthdays open in the browser. That's also where you edit or delete them.
+- Click a work or personal event to edit it, in the same window as **+** (**Edit event**, **Save**). It shows what's in Outlook or Google, and **Save** writes your changes back.
+  - **Open in Outlook** / **Open in Google Calendar** at the top opens it there instead (a recurring meeting opens that occurrence). That's also where you delete events.
+  - A repeating event: the changes apply to the occurrence you clicked only. To change the whole series, open it in Outlook or Google.
+  - A meeting someone else invited you to opens read-only: open it in Outlook or Google to reply or propose a new time.
+  - A meeting you organise: saving emails the update to the invitees.
+- Birthdays open the contact in the browser.
 - **↻** refreshes now. The widget also refreshes every 5 minutes and when the PC wakes up. The footer shows **Updated HH:MM**.
 - If a calendar can't be read, a red banner says why, with **Retry** for that calendar alone; the other calendars still show. Google rate limits are retried automatically with growing waits.
 - Drag the widget by its header. Resize it from its edges; position and size are remembered. It follows the Windows light/dark setting.

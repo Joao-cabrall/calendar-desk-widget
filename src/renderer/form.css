@@ -80,3 +80,10 @@ body.sheet .hint { margin: -8px 4px 14px; }
 .line select { border: 0; outline: 0; border-radius: 6px; background: var(--field); color: inherit; font: inherit; padding: 4px 6px; max-width: 60%; }
 .line select:focus { box-shadow: 0 0 0 2px var(--accent); }
 .line select option { background: var(--group); color: var(--text); }
+
+/* Edit event: Open in Outlook / Google Calendar, under the form */
+.btn.wide { display: block; width: 100%; background: var(--group); color: var(--accent); padding: 10px; border-radius: 10px; }
+.line .note { color: var(--muted); }
+form.readonly .group { opacity: .75; }
+.btn.wide { margin-bottom: 14px; }
+.msg.info { color: var(--muted); }

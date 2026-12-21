@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('api', {
   // New event window.
   newEventInfo: () => ipcRenderer.invoke('new-event-info'),
   addEvent: (form) => ipcRenderer.invoke('add-event', form),
+  openEditEvent: (key) => ipcRenderer.send('open-edit-event', key),
+  openEditingEvent: () => ipcRenderer.invoke('open-editing-event'),
   onNewEventDate: on('new-event-date'),
   onData: on('data'),
   onLoading: on('loading'),

@@ -8,6 +8,7 @@ const timeOf = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const at = (date, time) => new Date(`${date}T${time || '00:00'}`);
 
 let calendar = null;
+let editMode = false;
 let length = 3600e3; // end - start, kept when the start moves (like Apple Calendar)
 let busyTouched = false; // Show as follows all-day (Free) until you change it
 
@@ -72,6 +73,51 @@ $('busy').onchange = () => { busyTouched = true; };
 $('repeat').onchange = () => { $('until-row').hidden = !$('repeat').value; };
 $('invitees').oninput = () => { $('invite-note').hidden = !$('invitees').value.trim(); };
 
+// An alert value the list doesn't have (e.g. set in Outlook): add it.
+function ensureAlert(sel, v) {
+  if (![...sel.options].some((o) => o.value === v)) {
+    const m = Number(v);
+    const text = m % 1440 === 0 ? `${m / 1440} days before` : m % 60 === 0 ? `${m / 60} hours before` : `${m} minutes before`;
+    sel.add(new Option(text, v));
+  }
+  sel.value = v;
+}
+
+// Edit event: fill the form with the clicked event.
+function fillEvent(e, source) {
+  const app = source === 'work' ? 'Outlook' : 'Google Calendar';
+  document.querySelectorAll('.app').forEach((x) => { x.textContent = app; });
+  $('title').value = e.title;
+  $('location').value = e.location;
+  $('notes').value = e.notes;
+  $('allday').checked = e.allDay;
+  $('allday').onchange();
+  $('sd').value = e.startDate; $('ed').value = e.endDate;
+  if (!e.allDay) { $('st').value = e.startTime; $('et').value = e.endTime; }
+  length = Math.max(0, at(e.endDate, e.endTime) - at(e.startDate, e.startTime)) || 3600e3;
+  busyTouched = true;
+  $('busy').value = e.busy;
+  fillAlerts();
+  ensureAlert($('alert1'), e.alerts[0] || 'default');
+  showAlert2();
+  if (e.alerts[1] != null && !$('alert2-row').hidden) ensureAlert($('alert2'), e.alerts[1]);
+  $('invitees').value = e.invitees;
+  $('invite-note').textContent = 'Saving emails the changes to the invitees.';
+  $('invitees').oninput();
+  if (e.occurrence) { // one occurrence of a repeating event
+    $('repeat').closest('.line').hidden = true;
+    $('series-row').hidden = false;
+    $('series-note').hidden = false;
+  }
+  if (e.invited) { // someone else's meeting: look, don't change
+    $('f').classList.add('readonly');
+    $('f').querySelectorAll('input, select, textarea, #cals button').forEach((x) => { x.disabled = true; });
+    $('add').disabled = true;
+    $('msg').classList.add('info');
+    $('msg').textContent = `You were invited to this meeting. Open it in ${app} to reply or propose a new time.`;
+  }
+}
+
 // ---------- Calendar ----------
 
 function pick(id) {
@@ -80,7 +126,14 @@ function pick(id) {
   showAlert2();
 }
 
-window.api.newEventInfo().then(({ calendars, last, date }) => {
+window.api.newEventInfo().then(({ calendars, last, date, edit, event, source, failed, code }) => {
+  if (edit) {
+    editMode = true;
+    document.title = $('heading').textContent = 'Edit event';
+    $('add').textContent = 'Save';
+    $('open').hidden = false;
+    document.querySelectorAll('.app').forEach((x) => { x.textContent = source === 'work' ? 'Outlook' : 'Google Calendar'; });
+  }
   setDay(date);
   fillAlerts();
   $('cals').replaceChildren(...calendars.map((c) => {
@@ -98,7 +151,16 @@ window.api.newEventInfo().then(({ calendars, last, date }) => {
     $('msg').textContent = 'Switch on Work or Personal in Calendars and colours.';
     $('add').disabled = true;
   } else pick(calendars.some((c) => c.id === last) ? last : calendars[0].id);
+  if (failed) {
+    $('msg').textContent = `Couldn't load this event: ${failed}`;
+    $('add').disabled = true;
+    $('connect').hidden = !['scope', 'setup', 'reauth'].includes(code);
+  } else if (event) fillEvent(event, source);
 });
+$('open').onclick = async () => {
+  const res = await window.api.openEditingEvent();
+  if (res.ok) window.close(); else if (res.message) $('msg').textContent = res.message;
+};
 window.api.onNewEventDate(setDay); // "+" pressed again on another day
 
 // ---------- Add ----------
@@ -118,7 +180,7 @@ $('f').onsubmit = async (e) => {
   });
   $('add').disabled = false;
   if (res.ok) return; // main closes the window
-  $('msg').textContent = res.message || 'Could not add the event.';
+  $('msg').textContent = res.message || (editMode ? 'Could not save the event.' : 'Could not add the event.');
   $('connect').hidden = !['scope', 'setup', 'reauth'].includes(res.code);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };

@@ -161,39 +161,70 @@ async function getEvents(creds, from, to) {
   return out;
 }
 
-// Add an event to the primary calendar. ev: { title, location, notes, allDay,
-// start, end (local "yyyy-mm-ddThh:mm", all-day end exclusive), repeat
+// The request body for an event. ev: { title, location, notes, allDay, start,
+// end (local "yyyy-mm-ddThh:mm", all-day end exclusive), repeat
 // (daily|weekly|monthly|yearly|null), interval, until ("yyyy-mm-dd"|null),
 // invitees (emails), free, alert ('default'|'none'|minutes), alerts (minutes) }.
-function addEvent(creds, ev) {
+// withRepeat: false for one occurrence of a repeating event.
+function eventBody(ev, withRepeat) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const when = (s) => (ev.allDay ? { date: s.slice(0, 10) } : { dateTime: `${s.slice(0, 16)}:00`, timeZone });
+  const when = (s) => (ev.allDay ? { date: s.slice(0, 10), dateTime: null } : { dateTime: `${s.slice(0, 16)}:00`, timeZone, date: null });
   let rrule;
-  if (ev.repeat) {
+  if (withRepeat && ev.repeat) {
     rrule = `RRULE:FREQ=${ev.repeat.toUpperCase()}${ev.interval > 1 ? `;INTERVAL=${ev.interval}` : ''}`;
     // UNTIL: that day for all-day events; the end of that local day (in UTC) otherwise.
     if (ev.until) rrule += `;UNTIL=${ev.allDay ? ev.until.replace(/-/g, '') : new Date(`${ev.until}T23:59:59`).toISOString().replace(/[-:]|\.\d+/g, '')}`;
   }
-  const body = {
+  return {
     summary: ev.title,
-    location: ev.location || undefined,
-    description: ev.notes || undefined,
+    location: ev.location || '',
+    description: ev.notes || '',
     start: when(ev.start), end: when(ev.end),
-    recurrence: rrule ? [rrule] : undefined,
+    ...(withRepeat ? { recurrence: rrule ? [rrule] : [] } : {}),
     transparency: ev.free ? 'transparent' : 'opaque',
-    attendees: ev.invitees.length ? ev.invitees.map((email) => ({ email })) : undefined,
+    attendees: ev.invitees.map((email) => ({ email })),
     reminders: ev.alert === 'default' ? { useDefault: true }
       : { useDefault: false, overrides: ev.alerts.slice(0, 2).map((minutes) => ({ method: 'popup', minutes })) },
   };
-  // With invitees, Google emails them the invitation (as Apple Calendar does).
+}
+const EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+
+// Add an event to the primary calendar. With invitees, Google emails them the
+// invitation (as Apple Calendar does).
+function addEvent(creds, ev) {
+  const body = eventBody(ev, true);
+  for (const k of ['start', 'end']) for (const f of ['date', 'dateTime']) if (body[k][f] === null) delete body[k][f];
+  if (!body.recurrence.length) delete body.recurrence;
+  if (!body.attendees.length) delete body.attendees;
   const q = ev.invitees.length ? '?sendUpdates=all' : '';
-  return call(creds, `https://www.googleapis.com/calendar/v3/calendars/primary/events${q}`, { method: 'POST', body });
+  return call(creds, `${EVENTS}${q}`, { method: 'POST', body });
 }
 
-// ---------- Birthdays ----------
+// One event, for the Edit event window: the fields the form shows, and
+// whether you can change it (only events you organise).
+async function getEvent(creds, id) {
+  const e = await get(creds, `${EVENTS}/${encodeURIComponent(id)}`);
+  const allDay = !!e.start?.date;
+  const local = (x) => { const d = new Date(x); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+  return {
+    title: e.summary || '', location: e.location || '', notes: e.description || '',
+    allDay,
+    start: allDay ? `${e.start.date}T00:00` : local(e.start.dateTime),
+    end: allDay ? `${e.end.date}T00:00` : local(e.end.dateTime),
+    free: e.transparency === 'transparent',
+    alerts: e.reminders?.useDefault !== false ? 'default' : (e.reminders.overrides || []).filter((r) => r.method === 'popup').map((r) => r.minutes),
+    occurrence: !!e.recurringEventId,
+    invited: e.organizer ? !e.organizer.self : false,
+    invitees: (e.attendees || []).filter((a) => !a.self && !a.resource).map((a) => a.email),
+  };
+}
 
-// Contacts' birthdays, cached for an hour (they rarely change).
-let bdCache = null; // { at, for, list: [{ name, month, day, year, url }] }
+// Save the Edit event window (an occurrence keeps its series' repeat). Invitees
+// get the update by email.
+function updateEvent(creds, id, ev, occurrence) {
+  const q = ev.invitees.length ? '?sendUpdates=all' : '';
+  return call(creds, `${EVENTS}/${encodeURIComponent(id)}${q}`, { method: 'PATCH', body: eventBody(ev, !occurrence) });
+}
 
 async function getBirthdays(creds) {
   if (bdCache && bdCache.for === creds.refreshToken && Date.now() - bdCache.at < 3600e3) return bdCache.list;
@@ -240,4 +271,4 @@ function birthdaysBetween(list, from, to) {
 
 function forget() { access = null; bdCache = null; }
 
-module.exports = { signIn, getEvents, addEvent, getBirthdays, birthdaysBetween, forget, SCOPES };
+module.exports = { signIn, getEvents, addEvent, getEvent, updateEvent, getBirthdays, birthdaysBetween, forget, SCOPES };

@@ -44,4 +44,8 @@ const openItem = (id, start) => run(['-Open', id, ...(start ? ['-Start', start] 
 // "yyyy-mm-ddThh:mm"; all-day end exclusive). Outlook syncs it as usual.
 const addEvent = (ev) => run(['-Add', Buffer.from(JSON.stringify(ev), 'utf8').toString('base64')]);
 
-module.exports = { getEvents, openItem, addEvent };
+// Edit event window: read one item (the clicked occurrence) and save changes.
+const getEvent = (id, start) => run(start ? ['-Get', id, '-Start', start] : ['-Get', id]).then((r) => r.event);
+const updateEvent = (ev) => run(['-Update', Buffer.from(JSON.stringify(ev), 'utf8').toString('base64')]);
+
+module.exports = { getEvents, openItem, addEvent, getEvent, updateEvent };

@@ -8,14 +8,16 @@
 </head>
 <body class="sheet">
   <form id="f" autocomplete="off">
-    <!-- Top bar, like Apple Calendar's sheet: Cancel · New event · Add -->
+    <!-- Top bar, like Apple Calendar's sheet: Cancel · New event · Add
+         (Edit event · Save when an event was clicked) -->
     <header class="bar">
       <button type="button" id="cancel" class="btn plain">Cancel</button>
-      <strong>New event</strong>
+      <strong id="heading">New event</strong>
       <button type="submit" id="add" class="btn main">Add</button>
     </header>
     <p id="msg" class="msg"></p>
     <p class="msg"><button type="button" id="connect" class="btn plain" hidden>Reconnect Google</button></p>
+    <button type="button" id="open" class="btn wide" hidden>Open in <span class="app"></span></button>
 
     <div class="group">
       <input id="title" type="text" placeholder="Title" maxlength="255" spellcheck="false" autofocus>
@@ -34,6 +36,7 @@
           <option value="yearly">Every year</option>
         </select>
       </label>
+      <div class="line" id="series-row" hidden><span>Repeat</span><span class="note">This occurrence only</span></div>
       <label class="line" id="until-row" hidden><span>End repeat</span>
         <span class="when"><input id="until" type="date" title="Leave empty to repeat forever"></span>
       </label>
@@ -67,6 +70,7 @@
       <textarea id="notes" placeholder="Notes" maxlength="8000" spellcheck="false"></textarea>
       <input id="url" type="text" placeholder="URL" maxlength="2000" spellcheck="false">
     </div>
+    <p id="series-note" class="hint" hidden>Changes apply to this occurrence only. To change the whole series, open it in <span class="app"></span>.</p>
   </form>
   <script src="event.js"></script>
 </body>
