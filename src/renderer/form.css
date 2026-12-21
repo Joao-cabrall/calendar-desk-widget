@@ -87,3 +87,38 @@ body.sheet .hint { margin: -8px 4px 14px; }
 form.readonly .group { opacity: .75; }
 .btn.wide { margin-bottom: 14px; }
 .msg.info { color: var(--muted); }
+
+/* ---------- iOS finish (shared by both widgets' windows): inset hairlines,
+   plain-text Cancel and bold Add/Save like iOS sheets, crisper controls.
+   Row heights are unchanged, so the windows keep their sizes. ---------- */
+body { -webkit-font-smoothing: antialiased; letter-spacing: -.1px; }
+h1 { font-weight: 500; font-size: 12.5px; letter-spacing: .2px; }
+.group { border-radius: 12px; }
+/* Hairlines start where the text starts, as in iOS lists */
+.group > * + * { margin-left: 12px; padding-left: 0 !important; }
+.group > input[type=text] + *, .group > textarea + *, .group > * + input[type=text], .group > * + textarea { width: calc(100% - 12px); }
+.group > .line + .line, .group > * + .line { width: auto; }
+
+/* Top bar: blurred like an iOS sheet's navigation bar */
+.bar {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  padding: 10px 8px;
+}
+.bar strong { font-size: 15px; font-weight: 600; letter-spacing: -.3px; }
+.bar .btn { padding: 6px 10px; border-radius: 8px; font-size: 14.5px; }
+.bar .btn.plain { font-weight: 400; }
+.bar .btn.main { background: none; color: var(--accent); font-weight: 700; }
+.bar .btn.main:disabled { color: var(--muted); opacity: .6; }
+.bar .btn:not(:disabled):hover { background: var(--field); }
+
+/* Fields, pickers and pills */
+.when input, .line select { border-radius: 7px; font-variant-numeric: tabular-nums; }
+.when input:focus, .line select:focus { box-shadow: 0 0 0 1.5px var(--accent); }
+.switch:checked { background: #34c759; }
+@media (prefers-color-scheme: dark) { .switch:checked { background: #30d158; } }
+.btn.wide { border-radius: 12px; font-weight: 600; letter-spacing: -.1px; }
+.btn.wide:hover { background: color-mix(in srgb, var(--group) 88%, var(--text)); }
+.hint { letter-spacing: 0; }
+.cals button { padding: 4px 12px; font-size: 12.5px; }
+.cals button.on { box-shadow: 0 0 0 1.5px var(--accent) inset; }

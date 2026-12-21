@@ -124,3 +124,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File src\outlook.ps1 -From 2026-1
 ```
 
 If `npm run dist` fails with `!include: could not open file`, the project folder's path is too long for the NSIS compiler. Copy the project to a short folder such as `C:\dev\calendar` and build there.
+
+### Checks before a release
+
+Two scripts check the problems found so far. They look and never add or change events.
+
+```powershell
+npx electron . --remote-debugging-port=9333
+node scripts\ui-check.js
+powershell -File scripts\hotkey-check.ps1
+```
+
+- `ui-check.js` checks that every calendar loads (birthdays included) and that the text is crisp. In the Month grid, it checks that event names show with an empty day picked. It checks the New/Edit event and Calendars windows (pt-PT dates, visible hairlines, nothing cut off, the Open button in view), and the blur over apps and your own look back on the desktop. Pass a folder to save screenshots.
+- `hotkey-check.ps1` presses Ctrl+Alt+C in quick bursts and checks that exactly one widget is on screen, in the right place. Run it with the PC unlocked: Windows ignores simulated keys on the lock screen.

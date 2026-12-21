@@ -226,6 +226,8 @@ function updateEvent(creds, id, ev, occurrence) {
   return call(creds, `${EVENTS}/${encodeURIComponent(id)}${q}`, { method: 'PATCH', body: eventBody(ev, !occurrence) });
 }
 
+// Contacts' birthdays, cached for an hour (they rarely change).
+let bdCache = null; // { at, for, list: [{ name, month, day, year, url }] }
 async function getBirthdays(creds) {
   if (bdCache && bdCache.for === creds.refreshToken && Date.now() - bdCache.at < 3600e3) return bdCache.list;
   const list = [];

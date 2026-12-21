@@ -245,3 +245,75 @@ body.on-dark .ev { --bg: color-mix(in srgb, var(--bar) 24%, transparent); --ink:
   background: rgba(40, 40, 42, .92); color: #fff; font-size: 13px;
   box-shadow: 0 4px 16px rgba(0,0,0,.25);
 }
+
+/* ---------- iOS finish (shared by both widgets): crisper type, line icons,
+   iOS segmented control and materials. Sizes that the layout depends on are
+   unchanged. ---------- */
+body { letter-spacing: -.1px; }
+h1 {
+  font-family: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-size: 22px; font-weight: 700; letter-spacing: -.5px; line-height: 1.15;
+}
+#today { font-size: 12px; letter-spacing: 0; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.logo { width: 32px; height: 32px; margin-right: 6px; }
+.head { gap: 2px; }
+
+/* Toolbar: SF Symbols-like line icons */
+.icon { display: grid; place-items: center; width: 26px; height: 26px; color: var(--muted); transition: background .15s, color .15s; }
+.icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.icon svg .fill { fill: currentColor; stroke: none; }
+.icon:active { transform: scale(.92); }
+#add svg { stroke-width: 2.1; }
+body.outline .icon svg { filter: drop-shadow(0 0 1px rgba(255, 255, 255, .5)); }
+body.outline.on-dark .icon svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); }
+
+/* Segmented control, as on iOS: one sliding white thumb with a soft shadow */
+.seg { padding: 2px; border-radius: 9px; margin-bottom: 10px; }
+.seg button { padding: 5px 0; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--text); transition: background .2s, box-shadow .2s; }
+.seg button:not(.on) { opacity: .8; }
+.seg button.on { font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04), 0 0 0 .5px rgba(0, 0, 0, .06); }
+
+/* Filter pills */
+.ctx { gap: 6px; margin: -2px 0 10px; }
+.ctx button { padding: 3px 11px; font-size: 12px; font-weight: 600; letter-spacing: 0; transition: background .15s, color .15s; }
+.ctx button:not(.on):hover { color: var(--text); }
+
+/* Thin scrollbar that stays out of the way */
+.list::-webkit-scrollbar { width: 4px; }
+.list::-webkit-scrollbar-thumb { border-radius: 2px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+
+.foot { font-size: 11px; letter-spacing: 0; padding-top: 6px; }
+.error { border-radius: 12px; font-weight: 500; }
+
+/* Panels and toast: iOS dark material (blurred, hairline edge) */
+.look, .toast {
+  background: rgba(30, 30, 32, .86);
+  -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, .09);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28), 0 1px 3px rgba(0, 0, 0, .2);
+}
+.look { border-radius: 16px; }
+.toast { border-radius: 14px; font-weight: 500; }
+.keys-box { border-radius: 10px; border-width: 1.5px; }
+
+/* Calendar: events with sharper text and a full-height colour bar */
+.day { font-size: 11px; font-weight: 600; letter-spacing: .5px; padding: 12px 2px 4px; }
+.row.ev { margin: 4px 0; padding: 7px 10px 7px 15px; border-radius: 10px; }
+.row.ev::before { left: 6px; top: 7px; bottom: 7px; width: 3px; border-radius: 1.5px; }
+.row.ev .name { font-weight: 600; letter-spacing: -.2px; }
+.row.ev .when { letter-spacing: -.1px; }
+.list.under .row.ev { padding: 4px 9px 4px 15px; }
+/* Event colours: deeper text on a light backdrop; on a dark one a rich,
+   darker tint with near-white text (instead of a greyish wash). */
+.ev { --ink: color-mix(in srgb, var(--bar) 55%, black); }
+@media (prefers-color-scheme: dark) { .ev { --bg: color-mix(in srgb, var(--bar) 30%, rgba(12, 12, 14, .6)); --ink: color-mix(in srgb, var(--bar) 18%, white); } }
+body.on-light .ev { --bg: color-mix(in srgb, var(--bar) 20%, white); --ink: color-mix(in srgb, var(--bar) 55%, black); }
+body.on-dark .ev { --bg: color-mix(in srgb, var(--bar) 30%, rgba(12, 12, 14, .6)); --ink: color-mix(in srgb, var(--bar) 18%, white); }
+/* Month grid */
+.mtitle { font-size: 15px; letter-spacing: -.3px; }
+.mhead .icon { width: 26px; height: 26px; }
+.mhead .icon svg { width: 16px; height: 16px; stroke-width: 2.2; }
+.wd { font-size: 10.5px; letter-spacing: .3px; }
+.cell { border-radius: 8px; }
+.evs .chip { border-radius: 3.5px; letter-spacing: -.1px; }
+.list.under { border-top-width: 1px; }
